@@ -12,7 +12,7 @@ jest.mock('@/src/services/api', () => ({
 }));
 
 import { Share } from 'react-native';
-import { deleteMyAccount, exportMyData } from '@/src/services/account';
+import { cancelDeletion, exportMyData, getDeletionStatus, requestDeletion } from '@/src/services/account';
 import { parseDemand, peakLabel } from '@/src/services/demand';
 import { completeUpload } from '@/src/services/documents';
 import { FAILURE_REASON_TEXT } from '@/src/utils/failureReasons';
@@ -45,10 +45,20 @@ describe('document upload: virus check', () => {
 });
 
 describe('partner account', () => {
-  it('deletes with the password', async () => {
-    mockApiFetch.mockResolvedValue({ deleted: true });
-    await deleteMyAccount('secret');
+  it('asks for deletion in 48 hours; agreeing to lose what is owed only when needed', async () => {
+    const status = { requested: true, requestedAt: 'x', scheduledFor: '2026-12-05T10:00:00Z', forfeitsBalance: false, balancePesewas: 0 };
+    mockApiFetch.mockResolvedValue({ success: true, data: status });
+    await expect(requestDeletion('secret', false)).resolves.toEqual(status);
     expect(mockApiFetch).toHaveBeenCalledWith('/staff/me/deletion-request', { method: 'POST', body: JSON.stringify({ password: 'secret' }) });
+    await requestDeletion('secret', true);
+    expect(mockApiFetch).toHaveBeenLastCalledWith('/staff/me/deletion-request', { method: 'POST', body: JSON.stringify({ password: 'secret', acceptLoseBalance: true }) });
+  });
+
+  it('reads and cancels a pending deletion', async () => {
+    mockApiFetch.mockResolvedValue({ requested: false, requestedAt: null, scheduledFor: null, forfeitsBalance: false, balancePesewas: 2550 });
+    await expect(getDeletionStatus()).resolves.toMatchObject({ balancePesewas: 2550 });
+    await cancelDeletion();
+    expect(mockApiFetch).toHaveBeenLastCalledWith('/staff/me/deletion-request', { method: 'DELETE' });
   });
 
   it('exports the data and opens the share sheet', async () => {
