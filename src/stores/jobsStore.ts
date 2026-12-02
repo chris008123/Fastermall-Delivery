@@ -1,5 +1,6 @@
 import { create } from 'zustand';
-import { apiFetch } from '@/src/services/api';
+import { ApiError, apiFetch } from '@/src/services/api';
+import { FAILURE_REASON_TEXT } from '@/src/utils/failureReasons';
 import { useLocalStageStore } from '@/src/stores/localStageStore';
 import type {
   FailureReason,
@@ -585,6 +586,12 @@ export const useJobsStore = create<JobsState>((set, get) => ({
           ? error.message
           : 'Unable to accept this delivery.';
 
+      // Taken by someone else, or not paid yet: the list is stale, so
+      // reload it and the job drops out.
+      if (error instanceof ApiError && error.status === 409) {
+        void get().loadJobs().catch(() => undefined);
+      }
+
       set({
         error: message,
       });
@@ -844,8 +851,11 @@ export const useJobsStore = create<JobsState>((set, get) => ({
         `/logistics/deliveries/${id}/status`,
         {
           method: 'PATCH',
+          // The reason is stored on the delivery and sent to the admins
+          // (servers from Dec 2026; up to 500 characters).
           body: JSON.stringify({
             status: 'FAILED',
+            ...(reason ? { reason: FAILURE_REASON_TEXT[reason] ?? String(reason) } : {}),
           }),
         },
       );
