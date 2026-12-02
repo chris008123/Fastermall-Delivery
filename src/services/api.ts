@@ -55,13 +55,26 @@ export class ApiError extends Error {
   readonly status: number;
   /** Problems the server tied to a specific input, by field name. Often empty. */
   readonly fieldErrors: FieldErrors;
+  /** The server's own error code, e.g. 'ORDER_NOT_PAID' or 'FILE_INFECTED'. */
+  readonly code?: string;
 
-  constructor(message: string, status: number, fieldErrors: FieldErrors = {}) {
+  constructor(message: string, status: number, fieldErrors: FieldErrors = {}, code?: string) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.fieldErrors = fieldErrors;
+    this.code = code;
   }
+}
+
+/** The server's error code, when `e` is an API error that carried one. */
+export function errorCode(e: unknown): string | undefined {
+  return e instanceof ApiError ? e.code : undefined;
+}
+
+function extractCode(data: unknown): string | undefined {
+  const code = data && typeof data === 'object' ? (data as { code?: unknown }).code : undefined;
+  return typeof code === 'string' ? code : undefined;
 }
 
 type ApiOptions = RequestInit & {
@@ -183,7 +196,7 @@ export async function apiFetch<T>(
   }
 
   if (!response.ok) {
-    const apiError = new ApiError(extractErrorMessage(data, response.status), response.status, extractFieldErrors(data));
+    const apiError = new ApiError(extractErrorMessage(data, response.status), response.status, extractFieldErrors(data), extractCode(data));
 
     // The server failing is worth hearing about. Wrong passwords, expired
     // sessions and other 4xx answers are normal, so they are not reported.

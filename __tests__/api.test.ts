@@ -4,6 +4,7 @@ import * as SecureStore from 'expo-secure-store';
 import {
   ApiError,
   apiFetch,
+  errorCode,
   clearAccessToken,
   getAccessToken,
   saveAccessToken,
@@ -129,3 +130,22 @@ describe('apiFetch', () => {
     await expect(result).rejects.toThrow('cancelled by caller');
   });
 });
+
+describe('server error codes (Dec 2026 backend)', () => {
+  it('keeps the code the server sends', async () => {
+    mockFetch.mockResolvedValue(
+      jsonResponse(409, { success: false, statusCode: 409, message: 'This order has not been paid yet, so it cannot be delivered.', code: 'ORDER_NOT_PAID' }),
+    );
+    const err = await apiFetch('/logistics/deliveries/d1/claim', { method: 'POST' }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ApiError);
+    expect(errorCode(err)).toBe('ORDER_NOT_PAID');
+    expect((err as ApiError).message).toBe('This order has not been paid yet, so it cannot be delivered.');
+  });
+
+  it('no code: undefined', async () => {
+    mockFetch.mockResolvedValue(jsonResponse(400, { message: 'Bad' }));
+    expect(errorCode(await apiFetch('/x').catch((e: unknown) => e))).toBeUndefined();
+    expect(errorCode(new Error('x'))).toBeUndefined();
+  });
+});
+

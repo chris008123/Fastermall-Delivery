@@ -35,6 +35,7 @@ export { default as FileCheck2 } from 'lucide-react-native/icons/file-check-corn
 export { default as FileClock } from 'lucide-react-native/icons/file-clock';
 export { default as FileLock2 } from 'lucide-react-native/icons/file-lock';
 export { default as FileText } from 'lucide-react-native/icons/file-text';
+export { default as Flame } from 'lucide-react-native/icons/flame';
 export { default as Footprints } from 'lucide-react-native/icons/footprints';
 export { default as HandCoins } from 'lucide-react-native/icons/hand-coins';
 export { default as Hash } from 'lucide-react-native/icons/hash';

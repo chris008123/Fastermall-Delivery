@@ -1,15 +1,14 @@
 import { router } from 'expo-router';
 import { AlertTriangle, Database, Download, FileText, MapPin, ScrollText, Trash2 } from 'lucide-react-native';
+import { useState } from 'react';
 import { Alert, Linking, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BackButton } from '@/src/shared/components/BackButton';
 import { GlassView } from '@/src/shared/components/GlassView';
 import { SettingsRow, SettingsRowSpacer } from '@/src/shared/components/SettingsRow';
 import { useResolvedTheme } from '@/src/shared/hooks/useResolvedTheme';
-import { SUPPORT_EMAIL } from '@/src/config/contact';
-import { useAuthStore } from '@/src/stores/authStore';
 import { colors } from '@/src/theme';
-import { buildDeletionRequestMailto } from '@/src/utils/accountDeletion';
+import { exportMyData } from '@/src/services/account';
 import { useScreenBottomPadding } from '@/src/shared/hooks/useScreenBottomPadding';
 
 // Placeholder domain — swap for the real legal-pages URL once Fastermall
@@ -26,36 +25,17 @@ export default function PrivacyScreen() {
     Linking.openURL(`${LEGAL_BASE_URL}${path}`).catch(() => {});
   };
 
-  const requestDataExport = () => {
-    Alert.alert(
-      'Download my data',
-      'We\u2019ll email you a copy of your account data once this is connected to a backend. No request has been sent yet.',
-    );
-  };
-
-  // The app can't delete an account itself yet, so this asks support to do
-  // it and says so. Nothing is deleted, and the partner stays signed in,
-  // until support confirms. Swap for a real in-app deletion call once the
-  // backend has one (see BACKEND_CHANGES_NEEDED.md).
-  const openDeletionEmail = () => {
-    const accountEmail = useAuthStore.getState().user?.email;
-    Linking.openURL(buildDeletionRequestMailto(SUPPORT_EMAIL, accountEmail)).catch(() => {
-      Alert.alert(
-        'No email app found',
-        `Please email ${SUPPORT_EMAIL} from another app and ask us to delete your partner account. Use the email address you sign in with.`,
-      );
-    });
-  };
-
-  const requestAccountDeletion = () => {
-    Alert.alert(
-      'Request account deletion',
-      'This opens an email to Fastermall support asking them to delete your partner account.\n\nNothing is deleted yet. Your account stays active until support confirms with you.\n\nSome records, such as completed deliveries and payouts, may have to be kept for legal or accounting reasons.',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Open email', onPress: openDeletionEmail },
-      ],
-    );
+  const [exporting, setExporting] = useState(false);
+  const requestDataExport = async () => {
+    if (exporting) return;
+    setExporting(true);
+    try {
+      await exportMyData();
+    } catch (e) {
+      Alert.alert('Download my data', e instanceof Error ? e.message : 'Could not get your data. Try again.');
+    } finally {
+      setExporting(false);
+    }
   };
 
   return (
@@ -111,7 +91,12 @@ export default function PrivacyScreen() {
             iconBg="rgba(139, 92, 246, 0.14)"
             label="Data usage"
             description="See what account data is stored"
-            onPress={() => Alert.alert('Data usage', 'A detailed breakdown will be available once this is connected to a backend.')}
+            onPress={() =>
+              Alert.alert(
+                'Data usage',
+                'We store your account and partner profile, your application, deliveries and their stages, earnings, cash-outs and payouts, your documents, support tickets and notifications. "Download my data" gives you all of it.',
+              )
+            }
           />
           <SettingsRowSpacer />
           <SettingsRow
@@ -119,8 +104,8 @@ export default function PrivacyScreen() {
             iconColor={colors.accent.green}
             iconBg="rgba(26, 156, 92, 0.14)"
             label="Download my data"
-            description="Request a copy of your account data"
-            onPress={requestDataExport}
+            description={exporting ? 'Preparing your data…' : 'Save or send a copy of your account data'}
+            onPress={() => void requestDataExport()}
           />
         </GlassView>
       </View>
@@ -134,16 +119,16 @@ export default function PrivacyScreen() {
             icon={Trash2}
             iconColor={colors.semantic.error}
             iconBg="rgba(214, 69, 69, 0.12)"
-            label="Request account deletion"
-            description="Ask support to remove your partner account"
+            label="Delete account"
+            description="Deleted 48 hours after you ask; you can cancel"
             destructive
-            onPress={requestAccountDeletion}
+            onPress={() => router.push('/settings/delete-account')}
           />
         </GlassView>
         <View style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-start', marginLeft: 4 }}>
           <AlertTriangle size={14} color={theme.textSecondary} style={{ marginTop: 2 }} />
           <Text className="text-caption" style={{ color: theme.textSecondary, flex: 1 }}>
-            Once support confirms your request, you lose access to job history, earnings records and documents on file. Your account stays active until then.
+            Your account is deleted 48 hours after you ask, and you can cancel until then. Cash out first: money still owed is lost.
           </Text>
         </View>
       </View>
