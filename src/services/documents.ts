@@ -1,4 +1,4 @@
-import { apiFetch } from '@/src/services/api';
+import { apiFetch, errorCode } from '@/src/services/api';
 import type { DocumentStatus, DocumentType, PartnerDocument } from '@/src/types/document';
 
 // The partner's verification documents (Fastermall-Backend documents.controller):
@@ -115,5 +115,33 @@ export async function uploadDocument(type: DocumentType, fileUri: string, expire
   });
   if (!put.ok) throw new Error('The upload didn’t go through. Check your connection and try again.');
 
-  await apiFetch(`/logistics/me/documents/${encodeURIComponent(started.document.id)}/complete`, { method: 'POST' });
+  await completeUpload(started.document.id);
+}
+
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+/**
+ * Step 3: the server checks the file, and virus-scans it when that is set up.
+ * - FILE_INFECTED (422): the file was refused and deleted; the server's
+ *   message says to upload a fresh photo.
+ * - SCAN_UNAVAILABLE (503): the scanner is briefly down and the document is
+ *   kept, so this tries again a couple of times before giving up.
+ * Exported for tests; `wait` is replaceable there.
+ */
+export async function completeUpload(id: string, wait: (ms: number) => Promise<void> = sleep): Promise<void> {
+  const delays = [5_000, 15_000];
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await apiFetch(`/logistics/me/documents/${encodeURIComponent(id)}/complete`, { method: 'POST' });
+      return;
+    } catch (e) {
+      if (errorCode(e) !== 'SCAN_UNAVAILABLE' || attempt >= delays.length) {
+        if (errorCode(e) === 'SCAN_UNAVAILABLE') {
+          throw new Error('We couldn’t check your file just now. Please try uploading it again in a few minutes.');
+        }
+        throw e;
+      }
+      await wait(delays[attempt]);
+    }
+  }
 }
