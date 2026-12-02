@@ -120,7 +120,7 @@ export default function PrivacyScreen() {
             iconColor={colors.semantic.error}
             iconBg="rgba(214, 69, 69, 0.12)"
             label="Delete account"
-            description="Permanently delete your partner account"
+            description="Deleted 48 hours after you ask; you can cancel"
             destructive
             onPress={() => router.push('/settings/delete-account')}
           />
@@ -128,7 +128,7 @@ export default function PrivacyScreen() {
         <View style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-start', marginLeft: 4 }}>
           <AlertTriangle size={14} color={theme.textSecondary} style={{ marginTop: 2 }} />
           <Text className="text-caption" style={{ color: theme.textSecondary, flex: 1 }}>
-            Deleting signs you out everywhere and removes your personal details and documents. Finish your deliveries and cash out first.
+            Your account is deleted 48 hours after you ask, and you can cancel until then. Cash out first: money still owed is lost.
           </Text>
         </View>
       </View>
