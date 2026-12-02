@@ -1,5 +1,5 @@
 import { router, useFocusEffect } from 'expo-router';
-import { Bike, ChevronRight, CircleAlert, Footprints, History, MapPin, PackageSearch, Zap } from 'lucide-react-native';
+import { Bike, ChevronRight, CircleAlert, Flame, Footprints, History, MapPin, PackageSearch, Zap } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, FlatList, RefreshControl, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -241,8 +241,12 @@ export default function JobsScreen() {
           <Text className="text-h1 font-bold" style={{ color: theme.text }}>Jobs</Text>
           {segmented}
           {errorBanner}
-          <View style={{ flexDirection: 'row', marginTop: 6 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 6 }}>
             <Badge jobType="FOOD" label={OFFERED_JOB_LABEL} />
+            <AnimatedPressable onPress={() => router.push('/(partner)/demand')} accessibilityRole="link" accessibilityLabel="Where it's busy" style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+              <Flame size={16} color={colors.partner.orange} />
+              <Text className="text-caption font-semibold" style={{ color: colors.partner.orange }}>Where it’s busy</Text>
+            </AnimatedPressable>
           </View>
 
           {sortOptions.length > 1 && (
