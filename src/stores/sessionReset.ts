@@ -5,7 +5,8 @@ import { useJobsStore } from '@/src/stores/jobsStore';
 import { useLocalStageStore } from '@/src/stores/localStageStore';
 import { useNotificationsStore } from '@/src/stores/notificationsStore';
 import { usePartnerStore } from '@/src/stores/partnerStore';
-import { usePayoutStore } from '@/src/stores/payoutStore';
+import { secureStateStorage } from '@/src/services/secureStorage';
+import { LEGACY_PAYOUT_KEY, usePayoutStore } from '@/src/stores/payoutStore';
 import { useWalletStore } from '@/src/stores/walletStore';
 
 const LAST_USER_KEY = '@fastermall_delivery_last_user';
@@ -25,7 +26,8 @@ export async function resetAccountData(): Promise<void> {
   useDocumentsStore.setState(useDocumentsStore.getInitialState(), true);
   usePayoutStore.setState(usePayoutStore.getInitialState(), true);
   useLocalStageStore.setState(useLocalStageStore.getInitialState(), true);
-  await usePayoutStore.persist.clearStorage();
+  // Older app versions kept the full payout number on the phone.
+  await secureStateStorage.removeItem(LEGACY_PAYOUT_KEY);
   await useLocalStageStore.persist.clearStorage();
 }
 

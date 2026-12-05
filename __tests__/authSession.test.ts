@@ -82,13 +82,14 @@ describe('signOut', () => {
   it('empties the previous account\'s jobs and payout details', async () => {
     useAuthStore.setState({ isAuthenticated: true, isHydrating: false, user: partner });
     useJobsStore.setState({ jobs: [{ id: 'j1' } as never] });
-    usePayoutStore.setState({ network: 'MTN', number: '0241234567' });
+    await SecureStore.setItemAsync('fastermall-partner-payout', '{"state":{"number":"0241234567"}}');
+    usePayoutStore.setState({ destination: { network: 'MTN', numberMasked: '024*****67' }, loaded: true });
 
     await useAuthStore.getState().signOut();
 
     expect(useAuthStore.getState().isAuthenticated).toBe(false);
     expect(useJobsStore.getState().jobs).toEqual([]);
-    expect(usePayoutStore.getState().number).toBeNull();
+    expect(usePayoutStore.getState().destination).toBeNull();
     expect(await SecureStore.getItemAsync('fastermall-partner-payout')).toBeNull();
   });
 
@@ -103,14 +104,14 @@ describe('signOut', () => {
 describe('expireSession (the server rejected the saved token)', () => {
   it('signs out, remembers why, and wipes the account data', async () => {
     useAuthStore.setState({ isAuthenticated: true, isHydrating: false, user: partner });
-    usePayoutStore.setState({ network: 'MTN', number: '0241234567' });
+    usePayoutStore.setState({ destination: { network: 'MTN', numberMasked: '024*****67' }, loaded: true });
 
     await useAuthStore.getState().expireSession();
 
     expect(useAuthStore.getState().isAuthenticated).toBe(false);
     expect(useAuthStore.getState().sessionExpired).toBe(true);
     expect(mockClearToken).toHaveBeenCalled();
-    expect(usePayoutStore.getState().number).toBeNull();
+    expect(usePayoutStore.getState().destination).toBeNull();
   });
 
   it('does nothing when already signed out', async () => {
@@ -131,26 +132,26 @@ describe('expireSession (the server rejected the saved token)', () => {
 describe('signIn as a different account', () => {
   it('wipes the last account\'s data before the new one sees it', async () => {
     await AsyncStorage.setItem('@fastermall_delivery_last_user', 'someone-else');
-    usePayoutStore.setState({ network: 'MTN', number: '0241234567' });
+    usePayoutStore.setState({ destination: { network: 'MTN', numberMasked: '024*****67' }, loaded: true });
     mockApiFetch
       .mockResolvedValueOnce({ success: true, data: { accessToken: 't' } })
       .mockResolvedValueOnce({ success: true, data: partner });
 
     await useAuthStore.getState().signIn('a@b.co', 'pw');
 
-    expect(usePayoutStore.getState().number).toBeNull();
+    expect(usePayoutStore.getState().destination).toBeNull();
     expect(useAuthStore.getState().isAuthenticated).toBe(true);
   });
 
   it('keeps the data when the same partner signs back in', async () => {
     await AsyncStorage.setItem('@fastermall_delivery_last_user', 'u1');
-    usePayoutStore.setState({ network: 'MTN', number: '0241234567' });
+    usePayoutStore.setState({ destination: { network: 'MTN', numberMasked: '024*****67' }, loaded: true });
     mockApiFetch
       .mockResolvedValueOnce({ success: true, data: { accessToken: 't' } })
       .mockResolvedValueOnce({ success: true, data: partner });
 
     await useAuthStore.getState().signIn('a@b.co', 'pw');
 
-    expect(usePayoutStore.getState().number).toBe('0241234567');
+    expect(usePayoutStore.getState().destination).toEqual({ network: 'MTN', numberMasked: '024*****67' });
   });
 });

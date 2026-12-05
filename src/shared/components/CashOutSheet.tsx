@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronUp, Zap } from 'lucide-react-native';
+import { Banknote } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useEffect, useState } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Text, View } from 'react-native';
@@ -6,61 +6,64 @@ import { AnimatedPressable } from '@/src/shared/components/AnimatedPressable';
 import { Button } from '@/src/shared/components/Button';
 import { PayoutDestinationForm } from '@/src/shared/components/PayoutDestinationForm';
 import { useResolvedTheme } from '@/src/shared/hooks/useResolvedTheme';
-import { maskMomoNumber, usePayoutStore } from '@/src/stores/payoutStore';
+import { usePayoutStore } from '@/src/stores/payoutStore';
 import { colors, typography } from '@/src/theme';
 import { formatCurrency } from '@/src/utils/money';
 
-interface InstantCashoutSheetProps {
+interface CashOutSheetProps {
   visible: boolean;
   onClose: () => void;
-  onConfirm: () => void;
-  balance: number;
-  feeAmount: number;
-  nextPayoutLabel: string;
+  /** Sends the request. A thrown error's message is shown in the sheet. */
+  onConfirm: () => Promise<void>;
+  balancePesewas: number;
+  feePesewas: number;
+  /** What will be asked for: the balance less the fee. */
+  amountPesewas: number;
+  busy: boolean;
 }
 
-/** Confirms an instant cash-out: what you have, what the fee takes, what
- * lands in your account and where it's going, with the free scheduled
- * payout offered as the alternative so paying the fee is always a choice. */
-export function InstantCashoutSheet({
-  visible,
-  onClose,
-  onConfirm,
-  balance,
-  feeAmount,
-  nextPayoutLabel,
-}: InstantCashoutSheetProps) {
+/** Confirms a cash-out: what you have, any fee, what you'll receive and the
+ * number it goes to. Asking only sends a request: Fastermall sends the money
+ * and the Wallet shows it as pending until then. */
+export function CashOutSheet({ visible, onClose, onConfirm, balancePesewas, feePesewas, amountPesewas, busy }: CashOutSheetProps) {
   // Clear the phone's button/gesture bar, never less than the old 36.
   const sheetBottomPadding = Math.max(36, useSafeAreaInsets().bottom + 16);
   const { isDark } = useResolvedTheme();
   const theme = isDark ? colors.dark : colors.light;
-  const net = Math.max(balance - feeAmount, 0);
 
-  const savedNumber = usePayoutStore((s) => s.number);
-  const savedNetwork = usePayoutStore((s) => s.network);
-  const setDestination = usePayoutStore((s) => s.setDestination);
+  const destination = usePayoutStore((s) => s.destination);
+  const saveDestination = usePayoutStore((s) => s.save);
 
-  const [editing, setEditing] = useState(!savedNumber);
-  const [feeInfoOpen, setFeeInfoOpen] = useState(false);
+  const [editing, setEditing] = useState(!destination);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (visible) {
-      setEditing(!savedNumber);
-      setFeeInfoOpen(false);
+      setEditing(!destination);
+      setError(null);
     }
     // Only reset when the sheet opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible]);
 
-  const canConfirm = !!savedNumber && !editing;
+  const canConfirm = !!destination && !editing && amountPesewas > 0 && !busy;
+
+  const confirm = async () => {
+    setError(null);
+    try {
+      await onConfirm();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not request the cash-out. Please try again.');
+    }
+  };
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' }}>
+      <Pressable onPress={busy ? undefined : onClose} accessibilityRole="button" accessibilityLabel="Close" style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' }}>
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
           <Pressable
             onPress={(e) => e.stopPropagation()}
-          accessible={false}
+            accessible={false}
             style={{
               maxHeight: '92%',
               backgroundColor: theme.surface,
@@ -83,80 +86,64 @@ export function InstantCashoutSheet({
                     justifyContent: 'center',
                   }}
                 >
-                  <Zap size={26} color={colors.partner.orange} />
+                  <Banknote size={26} color={colors.partner.orange} />
                 </View>
-                <Text className="text-h1 font-bold" style={{ color: theme.text }}>Cash out instantly?</Text>
+                <Text className="text-h1 font-bold" style={{ color: theme.text }}>Cash out?</Text>
               </View>
 
               <View style={{ gap: 10 }}>
-                <SheetRow label="Available balance" value={formatCurrency(balance)} theme={theme} />
-                <SheetRow label="Instant transfer fee" value={`− ${formatCurrency(feeAmount)}`} theme={theme} muted />
+                <SheetRow label="Available balance" value={formatCurrency(balancePesewas / 100)} theme={theme} />
+                {feePesewas > 0 ? (
+                  <SheetRow label="Transfer fee" value={`− ${formatCurrency(feePesewas / 100)}`} theme={theme} muted />
+                ) : null}
                 <View style={{ height: 1, backgroundColor: theme.border, marginVertical: 2 }} />
-                <SheetRow label="You'll receive now" value={formatCurrency(net)} theme={theme} bold />
+                <SheetRow label="You'll receive" value={formatCurrency(amountPesewas / 100)} theme={theme} bold />
               </View>
 
-              <AnimatedPressable
-                onPress={() => setFeeInfoOpen((v) => !v)}
-                scaleTo={0.98}
-                accessibilityRole="button"
-                accessibilityState={{ expanded: feeInfoOpen }}
-                style={{ alignSelf: 'flex-start' }}
-              >
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                  <Text className="text-caption font-semibold" style={{ color: colors.partner.orange }}>
-                    Why is there a fee?
-                  </Text>
-                  {feeInfoOpen ? (
-                    <ChevronUp size={14} color={colors.partner.orange} />
-                  ) : (
-                    <ChevronDown size={14} color={colors.partner.orange} />
-                  )}
-                </View>
-              </AnimatedPressable>
-              {feeInfoOpen ? (
-                <Text className="text-caption" style={{ color: theme.textSecondary, marginTop: -8 }}>
-                  Instant transfers use mobile money's fast lane, which carries a small fee. Your scheduled payout goes
-                  out in a regular batch, so it's free. You'd get the full {formatCurrency(balance)} on{' '}
-                  {nextPayoutLabel}.
-                </Text>
-              ) : null}
+              <Text className="text-caption" style={{ color: theme.textSecondary }}>
+                Fastermall sends it to your mobile money number. It shows as pending in your Wallet until it&apos;s sent.
+              </Text>
 
               <View style={{ height: 1, backgroundColor: theme.border }} />
 
               {editing ? (
                 <View style={{ gap: 12 }}>
                   <Text className="text-card-title font-semibold" style={{ color: theme.text }}>
-                    {savedNumber ? 'Change where it goes' : 'Where should we send it?'}
+                    {destination ? 'Change where it goes' : 'Where should we send it?'}
                   </Text>
                   <PayoutDestinationForm
-                    key={`${savedNumber ?? ''}-${savedNetwork}`}
-                    initialNumber={savedNumber}
-                    initialNetwork={savedNetwork}
-                    onSave={(network, number) => {
-                      setDestination(network, number);
+                    initialNetwork={destination?.network}
+                    onSave={async (network, number, password) => {
+                      await saveDestination(network, number, password);
                       setEditing(false);
                     }}
-                    onCancel={savedNumber ? () => setEditing(false) : undefined}
+                    onCancel={destination ? () => setEditing(false) : undefined}
                   />
                 </View>
-              ) : (
+              ) : destination ? (
                 <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
                   <View style={{ flex: 1 }}>
                     <Text className="text-caption" style={{ color: theme.textSecondary }}>Sending to</Text>
                     <Text className="text-body-lg font-semibold" style={{ color: theme.text, fontVariant: ['tabular-nums'] }}>
-                      {savedNetwork} · {savedNumber ? maskMomoNumber(savedNumber) : ''}
+                      {destination.network} · {destination.numberMasked}
                     </Text>
                   </View>
-                  <AnimatedPressable onPress={() => setEditing(true)} scaleTo={0.97} accessibilityRole="button" hitSlop={10}>
+                  <AnimatedPressable onPress={() => setEditing(true)} scaleTo={0.97} accessibilityRole="button" hitSlop={10} disabled={busy}>
                     <Text className="text-caption font-semibold" style={{ color: colors.partner.orange }}>Change</Text>
                   </AnimatedPressable>
                 </View>
-              )}
+              ) : null}
 
-              <Button title="Cash out now" variant="partner" fullWidth disabled={!canConfirm} onPress={onConfirm} />
-              <AnimatedPressable onPress={onClose} scaleTo={0.98} style={{ alignItems: 'center' }}>
+              {error ? (
+                <Text className="text-caption" style={{ color: colors.semantic.error }} accessibilityLiveRegion="polite">
+                  {error}
+                </Text>
+              ) : null}
+
+              <Button title="Cash out" variant="partner" fullWidth disabled={!canConfirm} loading={busy} onPress={confirm} />
+              <AnimatedPressable onPress={onClose} disabled={busy} scaleTo={0.98} style={{ alignItems: 'center' }}>
                 <Text className="text-body-lg font-medium" style={{ color: theme.textSecondary }}>
-                  Wait for scheduled payout
+                  Not now
                 </Text>
               </AnimatedPressable>
             </ScrollView>

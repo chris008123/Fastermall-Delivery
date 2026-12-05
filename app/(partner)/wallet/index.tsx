@@ -10,32 +10,31 @@ import { EarningsChart, sumLastSevenDays } from '@/src/shared/components/Earning
 import { FareBreakdownSheet } from '@/src/shared/components/FareBreakdownSheet';
 import { LedgerSkeleton } from '@/src/shared/components/Skeleton';
 import { GlassView } from '@/src/shared/components/GlassView';
-import { InstantCashoutSheet } from '@/src/shared/components/InstantCashoutSheet';
+import { CashOutSheet } from '@/src/shared/components/CashOutSheet';
 import { ProgressBar } from '@/src/shared/components/ProgressBar';
 import { useResolvedTheme } from '@/src/shared/hooks/useResolvedTheme';
 import { useToast } from '@/src/shared/toast/ToastProvider';
 import { haptics } from '@/src/shared/utils/haptics';
 import { useJobsStore } from '@/src/stores/jobsStore';
-import { maskMomoNumber, usePayoutStore } from '@/src/stores/payoutStore';
-import { selectEarningsBalance, selectReimbursedTotal, useWalletStore } from '@/src/stores/walletStore';
+import { usePayoutStore } from '@/src/stores/payoutStore';
+import { cashOutAmountPesewas, selectReimbursedTotal, useWalletStore } from '@/src/stores/walletStore';
 import { colors } from '@/src/theme';
-import type { LedgerEntry, LedgerEntryType } from '@/src/types/wallet';
-import { nextPayoutDate } from '@/src/utils/date';
+import type { LedgerEntry, LedgerEntryType, LedgerStatus } from '@/src/types/wallet';
 import { formatCurrency } from '@/src/utils/money';
 import { MoneyText } from '@/src/shared/components/MoneyText';
 
 const ENTRY_META: Record<LedgerEntryType, { icon: typeof Banknote; label: string }> = {
   EARNING: { icon: Banknote, label: 'Earning' },
   REIMBURSEMENT: { icon: RefreshCcw, label: 'Reimbursement' },
-  WITHDRAWAL: { icon: ArrowDownCircle, label: 'Withdrawal' },
+  WITHDRAWAL: { icon: ArrowDownCircle, label: 'Cash-out' },
 };
 
-// Small flat-ish instant-transfer fee, capped so a big balance doesn't
-// pay a disproportionate amount — same shape as the mobile-money instant
-// transfer fees this is modeling.
-function instantFeeFor(balance: number): number {
-  return Math.min(Math.round(balance * 0.02 * 100) / 100, 5);
-}
+// A cash-out's state, as the admin who sends the money sets it.
+const CASH_OUT_STATUS: Partial<Record<LedgerStatus, string>> = {
+  PENDING: 'Pending',
+  PAID: 'Sent',
+  FAILED: 'Failed, back in your balance',
+};
 
 /** Groups ledger entries into Today / Yesterday / calendar-date sections,
  * preserving the ledger's existing order within each day. Assumes the
@@ -66,15 +65,15 @@ export default function WalletScreen() {
   const { isDark } = useResolvedTheme();
   const theme = isDark ? colors.dark : colors.light;
 
+  const wallet = useWalletStore((s) => s.wallet);
   const ledger = useWalletStore((s) => s.ledger);
   const walletLoading = useWalletStore((s) => s.isLoading);
-  const threshold = useWalletStore((s) => s.withdrawalThreshold);
+  const walletError = useWalletStore((s) => s.error);
   const loadWallet = useWalletStore((s) => s.loadWallet);
-  const withdraw = useWalletStore((s) => s.withdraw);
-  const withdrawInstant = useWalletStore((s) => s.withdrawInstant);
+  const cashOut = useWalletStore((s) => s.cashOut);
+  const cashingOut = useWalletStore((s) => s.cashingOut);
   const jobs = useJobsStore((s) => s.jobs);
-  const payoutNumber = usePayoutStore((s) => s.number);
-  const payoutNetwork = usePayoutStore((s) => s.network);
+  const destination = usePayoutStore((s) => s.destination);
   const { show } = useToast();
 
   useEffect(() => {
@@ -84,11 +83,13 @@ export default function WalletScreen() {
   const [cashoutVisible, setCashoutVisible] = useState(false);
   const [fareEntry, setFareEntry] = useState<LedgerEntry | null>(null);
 
-  const earnings = selectEarningsBalance(ledger);
+  // Every figure is the server's; the app never works out a balance itself.
+  const balance = (wallet?.balancePesewas ?? 0) / 100;
+  const pending = (wallet?.pendingPesewas ?? 0) / 100;
+  const minimum = (wallet?.minCashOutPesewas ?? 0) / 100;
+  const amountPesewas = cashOutAmountPesewas(wallet);
+  const canCashOut = amountPesewas > 0;
   const reimbursed = selectReimbursedTotal(ledger);
-  const canWithdraw = earnings >= threshold;
-  const instantFee = instantFeeFor(earnings);
-  const payoutLabel = nextPayoutDate();
   const fareJob = fareEntry?.jobId ? jobs.find((j) => j.id === fareEntry.jobId) ?? null : null;
   const sections = groupLedgerByDate(ledger);
   const lastCashout = ledger.find((e) => e.type === 'WITHDRAWAL');
@@ -103,52 +104,49 @@ export default function WalletScreen() {
       sections={sections}
       keyExtractor={(e) => e.id}
       stickySectionHeadersEnabled={false}
+      refreshing={walletLoading && !!wallet}
+      onRefresh={() => void loadWallet()}
       ListHeaderComponent={
         <View style={{ gap: 16, marginBottom: 8 }}>
           <Text className="text-h1 font-bold" style={{ color: theme.text }}>Wallet</Text>
 
-          {/* Two lanes, kept visually separate on purpose: reimbursements are
-              always yours, earnings only cash out once they cross the
-              threshold — blending them into one number would hide that rule. */}
+          {walletError ? (
+            <GlassView radius="card" style={{ padding: 16, gap: 10 }}>
+              <Text className="text-body" style={{ color: theme.text }}>
+                {wallet ? `Couldn't refresh your wallet. ${walletError}` : walletError}
+              </Text>
+              <Button title="Try again" variant="secondary" fullWidth loading={walletLoading} onPress={() => void loadWallet()} />
+            </GlassView>
+          ) : null}
+
           <GlassView radius="card" intensity="strong" style={{ padding: 20, gap: 14 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
               <PiggyBank size={18} color={colors.partner.orange} />
               <Text className="text-overline font-semibold" style={{ color: theme.textSecondary, letterSpacing: 0.8 }}>
-                WORK EARNINGS
+                BALANCE
               </Text>
             </View>
-            <MoneyText amount={earnings} size="display" color={theme.text} numberOfLines={1} adjustsFontSizeToFit />
-            <ProgressBar progress={threshold > 0 ? earnings / threshold : 0} color={colors.partner.orange} />
+            <MoneyText amount={balance} size="display" color={theme.text} numberOfLines={1} adjustsFontSizeToFit />
+            {wallet && !canCashOut ? (
+              <ProgressBar progress={minimum > 0 ? balance / minimum : 0} color={colors.partner.orange} />
+            ) : null}
             <Text className="text-caption" style={{ color: theme.textSecondary }}>
-              {canWithdraw
-                ? `You've crossed the ${formatCurrency(threshold)} cash-out threshold.`
-                : `${formatCurrency(Math.max(threshold - earnings, 0))} more to unlock a cash-out.`}
+              {!wallet
+                ? 'Loading your balance…'
+                : canCashOut
+                  ? 'Ready to cash out.'
+                  : `${formatCurrency(Math.max(minimum - balance, 0))} more to reach the ${formatCurrency(minimum)} minimum cash-out.`}
+              {pending > 0 ? ` ${formatCurrency(pending)} is on its way to you.` : ''}
               {lastCashoutLabel ? ` Last cash-out: ${lastCashoutLabel}.` : ''}
             </Text>
-            <View style={{ gap: 8 }}>
-              <Button
-                title="Cash out instantly"
-                variant="partner"
-                size="lg"
-                fullWidth
-                disabled={!canWithdraw}
-                onPress={() => setCashoutVisible(true)}
-              />
-              <Button
-                title="Scheduled payout"
-                variant="secondary"
-                fullWidth
-                disabled={!canWithdraw}
-                onPress={() => {
-                  withdraw();
-                  haptics.success();
-                  show(`${formatCurrency(earnings)} scheduled for ${payoutLabel}`, 'success');
-                }}
-              />
-            </View>
-            <Text className="text-caption" style={{ color: theme.textSecondary }}>
-              Next automatic payout: <Text style={{ color: theme.text, fontWeight: '600' }}>{payoutLabel}</Text>. Free, no fee.
-            </Text>
+            <Button
+              title="Cash out"
+              variant="partner"
+              size="lg"
+              fullWidth
+              disabled={!canCashOut}
+              onPress={() => setCashoutVisible(true)}
+            />
             <AnimatedPressable
               onPress={() => router.push('/settings/payout')}
               scaleTo={0.98}
@@ -169,7 +167,7 @@ export default function WalletScreen() {
                 <View style={{ flex: 1 }}>
                   <Text className="text-body font-medium" style={{ color: theme.text }}>Payout details</Text>
                   <Text className="text-caption" style={{ color: theme.textSecondary }}>
-                    {payoutNumber ? `${payoutNetwork} · ${maskMomoNumber(payoutNumber)}` : 'Add where instant cash-outs are sent'}
+                    {destination ? `${destination.network} · ${destination.numberMasked}` : 'Add the number your cash-outs go to'}
                   </Text>
                 </View>
                 <ChevronRight size={16} color={theme.textSecondary} />
@@ -177,18 +175,21 @@ export default function WalletScreen() {
             </AnimatedPressable>
           </GlassView>
 
-          <GlassView radius="card" style={{ padding: 18, gap: 6 }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              <RefreshCcw size={16} color={colors.brand.teal} />
-              <Text className="text-overline font-semibold" style={{ color: theme.textSecondary, letterSpacing: 0.8 }}>
-                REIMBURSED
+          {/* Shown once the server reports reimbursements as their own entries. */}
+          {reimbursed > 0 ? (
+            <GlassView radius="card" style={{ padding: 18, gap: 6 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <RefreshCcw size={16} color={colors.brand.teal} />
+                <Text className="text-overline font-semibold" style={{ color: theme.textSecondary, letterSpacing: 0.8 }}>
+                  REIMBURSED
+                </Text>
+              </View>
+              <MoneyText amount={reimbursed} size="h2" color={colors.brand.teal} />
+              <Text className="text-caption" style={{ color: theme.textSecondary }}>
+                Money you paid for orders, added back to your balance.
               </Text>
-            </View>
-            <MoneyText amount={reimbursed} size="h2" color={colors.brand.teal} />
-            <Text className="text-caption" style={{ color: theme.textSecondary }}>
-              Your own money, returned instantly. The cash-out threshold doesn't apply to it.
-            </Text>
-          </GlassView>
+            </GlassView>
+          ) : null}
 
           <GlassView radius="card" style={{ padding: 18, gap: 12 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
@@ -238,19 +239,19 @@ export default function WalletScreen() {
       )}
       ListFooterComponent={
         <>
-          <InstantCashoutSheet
+          <CashOutSheet
             visible={cashoutVisible}
             onClose={() => setCashoutVisible(false)}
-            onConfirm={() => {
-              const net = Math.max(earnings - instantFee, 0);
-              withdrawInstant(instantFee);
+            onConfirm={async () => {
+              const asked = await cashOut();
               setCashoutVisible(false);
               haptics.success();
-              show(`${formatCurrency(net)} sent instantly`, 'success');
+              show(`${formatCurrency(asked / 100)} requested. Fastermall will send it to your mobile money.`, 'success');
             }}
-            balance={earnings}
-            feeAmount={instantFee}
-            nextPayoutLabel={payoutLabel}
+            balancePesewas={wallet?.balancePesewas ?? 0}
+            feePesewas={wallet?.cashOutFeePesewas ?? 0}
+            amountPesewas={amountPesewas}
+            busy={cashingOut}
           />
           <FareBreakdownSheet visible={!!fareEntry} onClose={() => setFareEntry(null)} job={fareJob} />
         </>
@@ -270,12 +271,16 @@ function LedgerRow({
 }) {
   const meta = ENTRY_META[entry.type];
   const Icon = meta.icon;
+  const failed = entry.status === 'FAILED';
   const positive = entry.amount >= 0;
+  const statusLabel = entry.type === 'WITHDRAWAL' && entry.status ? CASH_OUT_STATUS[entry.status] : undefined;
+  const label = statusLabel ? `${meta.label} · ${statusLabel}` : meta.label;
   const accent =
     entry.type === 'EARNING' ? colors.partner.orange : entry.type === 'REIMBURSEMENT' ? colors.brand.teal : theme.textSecondary;
   // Amount color follows entry type, not sign — a withdrawal's negative
-  // amount is a routine, deliberate cash-out, not an error.
-  const amountColor = entry.type === 'WITHDRAWAL' ? theme.text : accent;
+  // amount is a routine, deliberate cash-out, not an error. A failed one
+  // took nothing, so it is greyed out.
+  const amountColor = failed ? theme.textSecondary : entry.type === 'WITHDRAWAL' ? theme.text : accent;
 
   const Row = (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, minHeight: 56 }}>
@@ -284,11 +289,11 @@ function LedgerRow({
         <Text className="text-body font-medium" style={{ color: theme.text }} numberOfLines={1}>
           {entry.note}
         </Text>
-        <Text className="text-caption" style={{ color: theme.textSecondary }}>
-          {meta.label}
+        <Text className="text-caption" style={{ color: failed ? colors.semantic.error : theme.textSecondary }}>
+          {label}
         </Text>
       </View>
-      <MoneyText amount={Math.abs(entry.amount)} sign={positive ? '+' : entry.amount < 0 ? '−' : ''} size="body" color={amountColor} />
+      <MoneyText amount={Math.abs(entry.amount)} sign={failed ? '' : positive ? '+' : entry.amount < 0 ? '−' : ''} size="body" color={amountColor} />
       {onPress ? <ChevronRight size={16} color={theme.textSecondary} /> : null}
     </View>
   );
