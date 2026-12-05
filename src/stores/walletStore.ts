@@ -1,133 +1,81 @@
 import { create } from 'zustand';
-import { apiFetch } from '@/src/services/api';
+import { ApiError } from '@/src/services/api';
+import { fetchLedger, fetchWallet, newIdempotencyKey, requestCashOut, type Wallet } from '@/src/services/wallet';
+import { usePayoutStore } from '@/src/stores/payoutStore';
 import type { LedgerEntry } from '@/src/types/wallet';
-
-interface BackendEarning {
-  id: string;
-  partnerId: string;
-  amount: string | number;
-  note: string | null;
-  createdAt: string;
-}
-
-interface EarningsResponse {
-  success: boolean;
-  data: {
-    total: number;
-    earnings: BackendEarning[];
-  };
-}
+import { formatCurrency } from '@/src/utils/money';
 
 interface WalletState {
+  /** The server's figures. Null until the first load. */
+  wallet: Wallet | null;
   ledger: LedgerEntry[];
-  withdrawalThreshold: number;
   isLoading: boolean;
   error: string | null;
+  cashingOut: boolean;
+  /**
+   * The key of a cash-out whose answer never arrived. The next try sends it
+   * again, so the server returns the first result instead of paying twice.
+   */
+  pendingKey: string | null;
 
   loadWallet: () => Promise<void>;
-
-  addEntry: (entry: Omit<LedgerEntry, 'id' | 'createdAt'>) => void;
-  withdraw: () => void;
-  withdrawInstant: (feeAmount: number) => void;
+  /** Cashes out the whole balance less the fee. Resolves to the pesewas asked for. */
+  cashOut: () => Promise<number>;
 }
 
+/** What a cash-out asks for: everything owed less the fee, or 0 if that is below the minimum. */
+export function cashOutAmountPesewas(wallet: Wallet | null): number {
+  if (!wallet) return 0;
+  const amount = wallet.balancePesewas - wallet.cashOutFeePesewas;
+  return amount >= wallet.minCashOutPesewas && amount > 0 ? amount : 0;
+}
+
+/**
+ * The partner's money, as the server keeps it. The app never works out a
+ * balance or records a cash-out itself: it asks, then reloads.
+ */
 export const useWalletStore = create<WalletState>((set, get) => ({
+  wallet: null,
   ledger: [],
-  withdrawalThreshold: 50,
   isLoading: false,
   error: null,
+  cashingOut: false,
+  pendingKey: null,
 
   loadWallet: async () => {
-    set({
-      isLoading: true,
-      error: null,
-    });
-
+    set({ isLoading: true, error: null });
     try {
-      const response = await apiFetch<EarningsResponse>(
-        '/logistics/me/earnings',
-      );
-
-      const ledger: LedgerEntry[] = response.data.earnings.map((earning) => ({
-        id: earning.id,
-        type: 'EARNING',
-        amount: Number(earning.amount),
-        note: earning.note ?? 'Delivery earning',
-        createdAt: earning.createdAt,
-      }));
-
-      set({
-        ledger,
-        isLoading: false,
-        error: null,
-      });
+      const [wallet, ledger] = await Promise.all([fetchWallet(), fetchLedger()]);
+      set({ wallet, ledger, isLoading: false });
+      usePayoutStore.setState({ destination: wallet.destination, loaded: true, error: null });
     } catch (error) {
-      set({
-        isLoading: false,
-        error:
-          error instanceof Error
-            ? error.message
-            : 'Unable to load wallet data.',
-      });
-
-      throw error;
+      set({ isLoading: false, error: error instanceof Error ? error.message : 'Unable to load wallet data.' });
     }
   },
 
-  addEntry: (entry) =>
-    set((state) => ({
-      ledger: [
-        {
-          ...entry,
-          id: `ldg-${Date.now()}-${Math.random()
-            .toString(36)
-            .slice(2, 7)}`,
-          createdAt: new Date().toISOString(),
-        },
-        ...state.ledger,
-      ],
-    })),
+  cashOut: async () => {
+    const { wallet } = get();
+    const amount = cashOutAmountPesewas(wallet);
+    if (!wallet) throw new Error("Your wallet hasn't loaded yet. Pull down to refresh.");
+    if (!amount) throw new Error(`The smallest cash-out is ${formatCurrency(wallet.minCashOutPesewas / 100)}.`);
 
-  withdraw: () => {
-    const balance = selectEarningsBalance(get().ledger);
-
-    if (balance < get().withdrawalThreshold) return;
-
-    get().addEntry({
-      type: 'WITHDRAWAL',
-      amount: -balance,
-      note: 'Cashed out to mobile money',
-    });
-  },
-
-  withdrawInstant: (feeAmount) => {
-    const balance = selectEarningsBalance(get().ledger);
-
-    if (balance < get().withdrawalThreshold) return;
-
-    get().addEntry({
-      type: 'WITHDRAWAL',
-      amount: -balance,
-      note: `Instant cash out (GH₵ ${feeAmount.toFixed(
-        2,
-      )} fee) to mobile money`,
-    });
+    const key = get().pendingKey ?? newIdempotencyKey();
+    set({ cashingOut: true, pendingKey: key });
+    try {
+      await requestCashOut(amount, key);
+      set({ pendingKey: null });
+      await get().loadWallet();
+      return amount;
+    } catch (error) {
+      // Status 0: no answer, so it may have gone through. Keep the key so a
+      // retry is the same request. Any real answer means start fresh.
+      if (!(error instanceof ApiError && error.status === 0)) set({ pendingKey: null });
+      throw error;
+    } finally {
+      set({ cashingOut: false });
+    }
   },
 }));
-
-export function selectEarningsBalance(ledger: LedgerEntry[]) {
-  return ledger.reduce((sum, entry) => {
-    if (entry.type === 'EARNING') {
-      return sum + entry.amount;
-    }
-
-    if (entry.type === 'WITHDRAWAL') {
-      return sum + entry.amount;
-    }
-
-    return sum;
-  }, 0);
-}
 
 export function selectReimbursedTotal(ledger: LedgerEntry[]) {
   return ledger
