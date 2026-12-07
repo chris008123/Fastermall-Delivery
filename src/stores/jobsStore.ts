@@ -11,10 +11,12 @@ import type {
 } from '@/src/types/job';
 import { applyLocalStage, pruneLocalStages } from '@/src/utils/localStages';
 import { isAtFoodJobLimit, MAX_ACTIVE_FOOD_JOBS } from '@/src/utils/jobFilters';
+import { vendorPaymentInfo } from '@/src/utils/vendorPayment';
 
 type BackendDeliveryStatus =
   | 'ASSIGNED'
   | 'EN_ROUTE_TO_PICKUP'
+  | 'PAY_VENDOR'
   | 'PICKED_UP'
   | 'EN_ROUTE_TO_CUSTOMER'
   | 'DELIVERED'
@@ -79,6 +81,9 @@ interface BackendDelivery {
   updatedAt?: string;
   order?: BackendOrder | null;
   laundryOrder?: BackendLaundryOrder | null;
+  /** Food: what the partner paid the restaurant, once recorded. */
+  vendorPaidAmount?: number | string | null;
+  vendorReimbursedAt?: string | null;
 }
 
 interface JobsState {
@@ -287,6 +292,11 @@ function mapBackendStatusToStage(
     case 'EN_ROUTE_TO_PICKUP':
       return 'EN_ROUTE_TO_PICKUP';
 
+    // The partner told the server they paid the restaurant, but hasn't
+    // marked the food collected yet.
+    case 'PAY_VENDOR':
+      return 'PAY_VENDOR';
+
     case 'PICKED_UP':
       return 'PICKED_UP';
 
@@ -325,6 +335,8 @@ function mapDeliveryToJob(
   const pickupLabel = getPickupLabel(delivery, type);
 
   const dropoffLabel = getDropoffLabel(delivery);
+
+  const vendorPayment = vendorPaymentInfo(delivery);
 
   return {
     id: delivery.id,
@@ -369,6 +381,14 @@ function mapDeliveryToJob(
     etaMinutes: 0,
 
     deliveryFee: getDeliveryFee(delivery),
+
+    ...(vendorPayment
+      ? {
+          vendorPayoutAmount: vendorPayment.amount,
+          vendorPaymentRecorded: vendorPayment.recorded,
+          vendorReimbursed: vendorPayment.reimbursed,
+        }
+      : {}),
 
     itemsSummary: getItemsSummary(delivery),
 
@@ -610,12 +630,9 @@ export const useJobsStore = create<JobsState>((set, get) => ({
     }
 
     /*
-     * FOOD has one frontend-only step:
-     *
-     * EN_ROUTE_TO_PICKUP → PAY_VENDOR
-     *
-     * No backend status is changed here because the backend has
-     * no PAY_VENDOR delivery status.
+     * FOOD: "I've arrived at pickup" moves to the pay-the-restaurant step
+     * in the app only. The server is told (PAY_VENDOR) once the partner
+     * says they've paid, because that is what records the payment.
      */
     if (
       job.type === 'FOOD' &&
@@ -638,11 +655,26 @@ export const useJobsStore = create<JobsState>((set, get) => ({
     }
 
     /*
-     * The PAY_VENDOR step is completed locally, after which the
-     * actual backend delivery status becomes PICKED_UP.
+     * "Mark as paid": PAY_VENDOR records what the partner paid the
+     * restaurant (the server works out the amount), so it is paid back into
+     * their balance. Then PICKED_UP. If only the first call got through, a
+     * retry sends PICKED_UP alone.
      */
     if (job.stage === 'PAY_VENDOR') {
       try {
+        if (job.type === 'FOOD' && !job.vendorPaymentRecorded) {
+          await apiFetch<unknown>(`/logistics/deliveries/${id}/status`, {
+            method: 'PATCH',
+            body: JSON.stringify({ status: 'PAY_VENDOR' }),
+          });
+
+          set((state) => ({
+            jobs: state.jobs.map((item) =>
+              item.id === id ? { ...item, vendorPaymentRecorded: true } : item,
+            ),
+          }));
+        }
+
         const response = unwrapDelivery(await apiFetch<unknown>(
           `/logistics/deliveries/${id}/status`,
           {

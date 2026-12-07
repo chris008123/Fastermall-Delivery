@@ -1,4 +1,5 @@
 import { apiFetch } from '@/src/services/api';
+import { isRestaurantPayback } from '@/src/utils/vendorPayment';
 import type { LedgerEntry, LedgerStatus } from '@/src/types/wallet';
 
 // The partner's money lives on the server. The app only shows it and asks:
@@ -83,6 +84,8 @@ export function toLedgerEntry(e: ServerLedgerEntry): LedgerEntry {
   const status: LedgerStatus = STATUSES.includes(e.status as LedgerStatus) ? (e.status as LedgerStatus) : 'COMPLETED';
   const base = { id: e.id, amount: toCedis(e.amountPesewas), status, createdAt: e.createdAt };
 
+  // What the partner paid a restaurant, paid back: not part of what they earned.
+  if (e.type === 'EARNING' && isRestaurantPayback(e.note)) return { ...base, type: 'REIMBURSEMENT', note: 'Restaurant payment paid back' };
   if (e.type === 'EARNING') return { ...base, type: 'EARNING', note: e.note || 'Delivery earning' };
   if (e.type === 'PAYOUT') return { ...base, type: 'WITHDRAWAL', note: 'Paid to you by Fastermall' };
   // A cash-out's note is the masked number it went to, or why it failed.

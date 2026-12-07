@@ -51,9 +51,14 @@ export interface Job {
   distanceKm: number;
   etaMinutes: number;
   deliveryFee: number;
-  /** FOOD only — what the partner pays the vendor out of pocket, and gets
-   * reimbursed for once the customer confirms delivery. */
+  /** FOOD only: what the partner pays the restaurant out of pocket (the food
+   * total without the delivery fee). Paid back into their balance once the
+   * customer confirms delivery, or after an admin's check if it fails. */
   vendorPayoutAmount?: number;
+  /** The server has recorded that the partner paid the restaurant. */
+  vendorPaymentRecorded?: boolean;
+  /** That payment is back in the partner's balance. */
+  vendorReimbursed?: boolean;
   itemsSummary: string;
   customerName: string;
   /** Only when the backend sends it (it doesn't yet). */
