@@ -406,7 +406,9 @@ function JobCard({ job, disabled, isNew, onPress }: { job: Job; disabled: boolea
 function HistoryCard({ job }: { job: Job }) {
   const { isDark } = useResolvedTheme();
   const theme = isDark ? colors.dark : colors.light;
-  const total = job.deliveryFee + (job.vendorPayoutAmount ?? 0);
+  // Only what came back to the partner: a failed job's fee isn't earned, and a
+  // restaurant payment counts once it is paid back.
+  const total = (job.stage === 'FAILED' ? 0 : job.deliveryFee) + (job.vendorReimbursed ? job.vendorPayoutAmount ?? 0 : 0);
   const isFailed = job.stage === 'FAILED';
   const accent = isFailed ? colors.semantic.error : colors.jobType[job.type].bright;
 
