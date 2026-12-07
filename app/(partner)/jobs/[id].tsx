@@ -142,13 +142,13 @@ export default function JobDetailScreen() {
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
             <Wallet size={16} color={colors.brand.goldDark} />
             <Text className="text-card-title font-semibold" style={{ color: theme.text }}>
-              Pay {formatCurrency(job.vendorPayoutAmount)} at the vendor
+              Pay {formatCurrency(job.vendorPayoutAmount)} at the restaurant
             </Text>
           </View>
           <Text className="text-caption" style={{ color: theme.textSecondary }}>
-            You'll front this from your own funds when you collect the order — it's reimbursed to
-            your wallet the moment the customer confirms delivery, on top of your{' '}
-            {formatCurrency(job.deliveryFee)} delivery earning.
+            You pay this from your own money when you collect the order. It goes back to your wallet
+            when the customer confirms delivery, on top of your {formatCurrency(job.deliveryFee)} delivery
+            earning. If the delivery fails, Fastermall checks it first, then pays it back.
           </Text>
         </GlassView>
       )}

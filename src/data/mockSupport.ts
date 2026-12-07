@@ -24,11 +24,11 @@ export const supportTopics: SupportTopic[] = [
       },
       {
         id: 'pay-3',
-        question: "I paid a vendor out of pocket — when do I get that back?",
-        subtitle: 'Vendor reimbursement timing.',
+        question: 'I paid a restaurant out of pocket — when do I get that back?',
+        subtitle: 'Restaurant payment pay-back.',
         icon: 'HandCoins',
         answer:
-          "Vendor reimbursements post to your wallet the moment the delivery is marked complete (or, if the delivery can't be completed, as soon as it's marked failed) — you're never left covering that cost.",
+          "When you slide \"Mark as paid\" at the restaurant, the food total (without the delivery fee) is recorded. It goes back to your wallet as soon as the customer's code confirms delivery. If the delivery fails, Fastermall checks what happened first, then pays it back to your wallet.",
       },
     ],
   },

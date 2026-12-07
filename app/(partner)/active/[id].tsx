@@ -43,12 +43,12 @@ const STAGE_COPY: Record<JobStage, { label: string; sublabel?: (job: Job) => str
   ACCEPTED: { label: 'Job accepted', action: 'Start heading to pickup' },
   EN_ROUTE_TO_PICKUP: { label: 'Heading to pickup', sublabel: (j) => j.pickup.label, action: "I've arrived at pickup" },
   PAY_VENDOR: {
-    label: 'Pay the vendor',
-    // The backend doesn't send the vendor amount yet \u2014 don't show GH\u20b50.00.
+    label: 'Pay the restaurant',
+    // The food total without the delivery fee; paid back into the wallet on delivery.
     sublabel: (j) =>
       j.vendorPayoutAmount != null
-        ? `Front ${formatCurrency(j.vendorPayoutAmount)} \u2014 reimbursed after delivery`
-        : 'Pay the vendor for the order \u2014 reimbursed after delivery',
+        ? `Pay ${formatCurrency(j.vendorPayoutAmount)} \u2014 paid back to your wallet after delivery`
+        : 'Pay the restaurant for the order \u2014 paid back to your wallet after delivery',
     action: 'Mark as paid',
   },
   PICKED_UP: { label: 'Order collected', sublabel: (j) => j.itemsSummary, action: 'Start heading to customer' },
@@ -185,8 +185,8 @@ export default function ActiveDeliveryScreen() {
         </View>
 
         <GlassView radius="card" style={{ padding: 18, gap: 10 }}>
-          {job.vendorPayoutAmount != null && (
-            <SummaryRow label="Reimbursed to you" amount={job.vendorPayoutAmount} theme={theme} />
+          {job.vendorPayoutAmount != null && job.vendorPaymentRecorded && (
+            <SummaryRow label="Restaurant payment, paid back" amount={job.vendorPayoutAmount} theme={theme} />
           )}
           <SummaryRow label="Delivery earning" amount={job.deliveryFee} theme={theme} />
         </GlassView>
@@ -209,12 +209,17 @@ export default function ActiveDeliveryScreen() {
           </Text>
         </View>
 
-        {job.vendorPayoutAmount != null && (
+        {job.vendorPayoutAmount != null && job.vendorPaymentRecorded && (
           <GlassView radius="card" style={{ padding: 18, gap: 10 }}>
-            <SummaryRow label="Reimbursed to you" amount={job.vendorPayoutAmount} theme={theme} />
+            <SummaryRow
+              label={job.vendorReimbursed ? 'Restaurant payment, paid back' : 'You paid the restaurant'}
+              amount={job.vendorPayoutAmount}
+              theme={theme}
+            />
             <Text className="text-caption" style={{ color: theme.textSecondary }}>
-              The delivery fee for this job wasn't earned since it couldn't be completed — the vendor cost you
-              already covered has still been returned to you.
+              {job.vendorReimbursed
+                ? "The delivery fee wasn't earned since the delivery couldn't be completed, but what you paid the restaurant is back in your wallet."
+                : "Fastermall checks failed deliveries, then pays what you paid the restaurant back to your wallet. The delivery fee wasn't earned since the delivery couldn't be completed."}
             </Text>
           </GlassView>
         )}
