@@ -50,7 +50,10 @@ export interface Job {
   dropoff: JobLocation;
   distanceKm: number;
   etaMinutes: number;
-  deliveryFee: number;
+  /** What the partner is paid for this delivery (the server's
+   * `partnerEarning`), or null if the server didn't say. Not the order's
+   * delivery fee, which is what the customer paid. */
+  earning: number | null;
   /** FOOD only: what the partner pays the restaurant out of pocket (the food
    * total without the delivery fee). Paid back into their balance once the
    * customer confirms delivery, or after an admin's check if it fails. */

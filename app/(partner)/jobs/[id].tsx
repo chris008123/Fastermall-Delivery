@@ -118,7 +118,7 @@ export default function JobDetailScreen() {
           root tabs which use 100. */}
       <BackButton />
       <Badge jobType={job.type} label={job.type} />
-      <MoneyText amount={job.deliveryFee} size="display" color={theme.text} />
+      {job.earning != null && <MoneyText amount={job.earning} size="display" color={theme.text} />}
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
         <ModeIcon size={16} color={theme.textSecondary} />
         <Text className="text-body" style={{ color: theme.textSecondary }}>
@@ -147,8 +147,8 @@ export default function JobDetailScreen() {
           </View>
           <Text className="text-caption" style={{ color: theme.textSecondary }}>
             You pay this from your own money when you collect the order. It goes back to your wallet
-            when the customer confirms delivery, on top of your {formatCurrency(job.deliveryFee)} delivery
-            earning. If the delivery fails, Fastermall checks it first, then pays it back.
+            when the customer confirms delivery, on top of your{' '}
+            {job.earning != null ? `${formatCurrency(job.earning)} ` : ''}delivery earning. If the delivery fails, Fastermall checks it first, then pays it back.
           </Text>
         </GlassView>
       )}

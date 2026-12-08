@@ -12,15 +12,15 @@ Everything the partner app asked the backend for, in one place. First written 24
 - [ ] **17** Publish the privacy policy and terms. The backend can serve legal pages an admin writes (`/legal/:slug/page`) and sends their links in `GET /app/config` (`PRIVACY_URL`, `TERMS_URL`), but the pages still have to be written and the links set on the host.
 - [ ] **Placeholders in the app.** `support@fastermall.com` in `src/config/contact.ts` and `https://fastermall.com` in `settings/about.tsx` and `settings/privacy.tsx` are still hard-coded. Read them from `GET /app/config` once the real values are set on the host.
 
-**App-side follow-up found during this check**
-- [ ] **R3** The app still shows the order's `deliveryFee` as the rider's "Delivery earning" (`app/(partner)/active/[id].tsx`, `app/(partner)/jobs/index.tsx`, `src/utils/fare.ts`). The backend pays a flat amount per delivery instead, so the rider can see one number and be paid another.
+**App-side follow-up found during this check: done**
+- [x] **R3** The app used to show the order's `deliveryFee` as the rider's "Delivery earning", while the backend pays a flat amount per delivery. Fixed 8 Dec 2026: the backend sends the real amount on each food job as `partnerEarning`, and the app shows that (`src/utils/earning.ts`). The delivery fee is never shown as pay.
 
 **Do first: all done**
 - [x] **R1** `FAILED` is allowed from every in-progress stage (`EN_ROUTE_TO_PICKUP`, `PAY_VENDOR`, `PICKED_UP`, `EN_ROUTE_TO_CUSTOMER`). The reason is stored too (R1b): send `{ status: "FAILED", reason }`.
 - [x] **R6** A partner can hold at most 3 unfinished food orders (`MAX_ACTIVE_FOOD_DELIVERIES`), and two partners tapping at once means exactly one wins.
 - [x] **R7** A partner can start a delivery an admin assigned to them (`ASSIGNED` → `EN_ROUTE_TO_PICKUP`).
 - [x] **R2** Decided: admins do Marketplace and Laundry deliveries themselves and mark the order delivered. Partners only do food.
-- [x] **R3** Decided: a flat amount per completed delivery, set by an admin (`partnerEarningPerDelivery`, default GH₵15). The backend side is done; the app side is the follow-up above.
+- [x] **R3** Decided: a flat amount per completed delivery, set by an admin (`partnerEarningPerDelivery`, default GH₵15). The app shows it from `partnerEarning`.
 - [x] **4** A job that was already taken returns **409** `JOB_ALREADY_TAKEN`.
 
 **Needed before a store release (P1): all done**
