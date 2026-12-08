@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as SecureStore from 'expo-secure-store';
 
-import { ApiError, apiFetch, clearAccessToken, getAccessToken } from '@/src/services/api';
+import { ApiError, apiFetch, clearAccessToken, getAccessToken, saveSession } from '@/src/services/api';
 import { useAuthStore } from '@/src/stores/authStore';
 import { useJobsStore } from '@/src/stores/jobsStore';
 import { usePayoutStore } from '@/src/stores/payoutStore';
@@ -25,12 +25,14 @@ jest.mock('@/src/services/api', () => ({
   apiFetch: jest.fn(),
   getAccessToken: jest.fn(),
   saveAccessToken: jest.fn(),
+  saveSession: jest.fn(),
   clearAccessToken: jest.fn(),
 }));
 
 const mockApiFetch = apiFetch as jest.Mock;
 const mockGetToken = getAccessToken as jest.Mock;
 const mockClearToken = clearAccessToken as jest.Mock;
+const mockSaveSession = saveSession as jest.Mock;
 
 const partner = { id: 'u1', email: 'a@b.co', fullName: 'Ama', role: 'DELIVERY_PARTNER' };
 
@@ -93,6 +95,29 @@ describe('signOut', () => {
     expect(await SecureStore.getItemAsync('fastermall-partner-payout')).toBeNull();
   });
 
+  it('tells the server, so the session ends there too and this phone stops getting pushes', async () => {
+    useAuthStore.setState({ isAuthenticated: true, isHydrating: false, user: partner });
+    mockApiFetch.mockResolvedValue({ success: true, data: { loggedOut: true } });
+    const order: string[] = [];
+    mockApiFetch.mockImplementation(async (path: string) => void order.push(path));
+    mockClearToken.mockImplementation(async () => void order.push('clear'));
+
+    await useAuthStore.getState().signOut();
+
+    expect(order.slice(0, 2)).toEqual(['/staff/logout', 'clear']);
+    expect(mockApiFetch.mock.calls[0][1]).toMatchObject({ method: 'POST' });
+  });
+
+  it('still signs out on the phone when the server cannot be reached', async () => {
+    useAuthStore.setState({ isAuthenticated: true, isHydrating: false, user: partner });
+    mockApiFetch.mockRejectedValue(new ApiError("Can't reach Fastermall.", 0));
+
+    await useAuthStore.getState().signOut();
+
+    expect(useAuthStore.getState().isAuthenticated).toBe(false);
+    expect(mockClearToken).toHaveBeenCalled();
+  });
+
   it('leaves device preferences alone', async () => {
     const { useNavStyleStore } = require('@/src/stores/navStyleStore');
     useNavStyleStore.setState({ navStyle: 'compact' });
@@ -126,6 +151,18 @@ describe('expireSession (the server rejected the saved token)', () => {
       .mockResolvedValueOnce({ success: true, data: partner });
     await useAuthStore.getState().signIn('a@b.co', 'pw');
     expect(useAuthStore.getState().sessionExpired).toBe(false);
+  });
+});
+
+describe('signIn', () => {
+  it('keeps the refresh token, so the session can be renewed without signing in again', async () => {
+    mockApiFetch
+      .mockResolvedValueOnce({ success: true, data: { accessToken: 't', refreshToken: 'r' } })
+      .mockResolvedValueOnce({ success: true, data: partner });
+
+    await useAuthStore.getState().signIn('a@b.co', 'pw');
+
+    expect(mockSaveSession).toHaveBeenCalledWith('t', 'r');
   });
 });
 
