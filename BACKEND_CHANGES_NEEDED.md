@@ -1,47 +1,60 @@
 # Backend changes needed for the Fastermall Partner app
 
-Everything the partner app needs from the backend, in one place. First written 24 Oct 2026. Last checked against the app and against `Fastermall-Backend-` `main` @ `8cc6589` on 2 Nov 2026.
+Everything the partner app asked the backend for, in one place. First written 24 Oct 2026. **Checked again on 8 Dec 2026** against the backend's `main` @ `d91e717`: almost all of it is built.
 
-## Start here: the full to-do list
+> **How to read this file now.** The checklist below is up to date. The detail sections further down are the **original requests, kept for history**. They describe the backend as it was on 2 Nov 2026 and are no longer a to-do list. For how each route works today, read `PARTNER_APP_INTEGRATION.md` and `APP_CHANGES.md` in the backend repo.
 
-The checklist below covers every item in this file. Details for each are further down.
+## Start here: where each item stands
 
-**Do first (the app is broken or unsafe without these)**
-- [ ] **R1** Allow `FAILED` from in-progress stages. The app's "Can't complete this delivery?" button gets a 400 today.
-- [ ] **R6** Limit a partner to 3 active food orders in `claim()`, and make `claim` safe when two partners tap at the same moment.
-- [ ] **R7** Let a partner start a delivery an admin assigned to them (`ASSIGNED` → `EN_ROUTE_TO_PICKUP`).
-- [ ] **R2** Decide how admins move Marketplace and Laundry deliveries forward. They can see them but can't act on them.
-- [ ] **R3** Pay the order's delivery fee (or confirm the flat GH₵15) so the fare shown matches the pay.
-- [ ] **4** Return **409** (not 400) when a job was already taken.
+**Still open (4)**
+- [ ] **R4, customer ratings of riders.** Not built; waiting on a business decision. The rest of R4 is done: see R4 below.
+- [ ] **15** Staging environment and always-on hosting. Not code; nothing has been set up.
+- [ ] **17** Publish the privacy policy and terms. The backend can serve legal pages an admin writes (`/legal/:slug/page`) and sends their links in `GET /app/config` (`PRIVACY_URL`, `TERMS_URL`), but the pages still have to be written and the links set on the host.
+- [ ] **Placeholders in the app.** `support@fastermall.com` in `src/config/contact.ts` and `https://fastermall.com` in `settings/about.tsx` and `settings/privacy.tsx` are still hard-coded. Read them from `GET /app/config` once the real values are set on the host.
 
-**Needed before a store release (P1)**
-- [ ] **1** Account deletion and data export
-- [ ] **2** Logout, token lifetime, refresh tokens. Return 401 only for bad or expired tokens.
-- [ ] **3** Staff login lockout, forgot / reset / change password
-- [ ] **5** `Idempotency-Key` on claim, status change and cash-out
+**App-side follow-up found during this check**
+- [ ] **R3** The app still shows the order's `deliveryFee` as the rider's "Delivery earning" (`app/(partner)/active/[id].tsx`, `app/(partner)/jobs/index.tsx`, `src/utils/fare.ts`). The backend pays a flat amount per delivery instead, so the rider can see one number and be paid another.
+
+**Do first: all done**
+- [x] **R1** `FAILED` is allowed from every in-progress stage (`EN_ROUTE_TO_PICKUP`, `PAY_VENDOR`, `PICKED_UP`, `EN_ROUTE_TO_CUSTOMER`). The reason is stored too (R1b): send `{ status: "FAILED", reason }`.
+- [x] **R6** A partner can hold at most 3 unfinished food orders (`MAX_ACTIVE_FOOD_DELIVERIES`), and two partners tapping at once means exactly one wins.
+- [x] **R7** A partner can start a delivery an admin assigned to them (`ASSIGNED` → `EN_ROUTE_TO_PICKUP`).
+- [x] **R2** Decided: admins do Marketplace and Laundry deliveries themselves and mark the order delivered. Partners only do food.
+- [x] **R3** Decided: a flat amount per completed delivery, set by an admin (`partnerEarningPerDelivery`, default GH₵15). The backend side is done; the app side is the follow-up above.
+- [x] **4** A job that was already taken returns **409** `JOB_ALREADY_TAKEN`.
+
+**Needed before a store release (P1): all done**
+- [x] **1** Account deletion and data export. Deletion happens 48 hours after the request and can be cancelled; money owed is paid out first.
+- [x] **2** Logout, 12-hour access tokens, single-use refresh tokens. 401 only for an ended session.
+- [x] **3** Lockout after 5 wrong passwords (15 minutes); forgot, reset and change password. Two-factor is **not** built (skipped for now).
+- [x] **5** `Idempotency-Key` on accept, status change, verify code and cash-out (cash-out requires it).
 
 **Needed so the app stops using mock data (P2)**
-- [ ] **6** Real `PAY_VENDOR` / code-entry statuses, stage history, pagination on `me/deliveries`
-- [ ] **7** Payout destination endpoints
-- [ ] **8** Wallet ledger and cash-out (see also R4)
-- [ ] **9** Notifications: mark unread, delete, mark all read, preferences
-- [ ] **10** Document upload and verification status
-- [ ] **11 / R5** Support tickets for staff accounts
-- [ ] **R4** `vendorPayoutAmount`, reimbursements, ratings, pickup / drop-off coordinates
-- [ ] **12** Demand map (optional)
+- [x] **6** `PAY_VENDOR` status, `stageHistory` on each job, `?status=`, cursor paging, `updatedSince` and `ETag`.
+- [x] **7** Payout destination endpoints (password needed to change or remove).
+- [x] **8** Wallet, ledger and cash-out, in whole pesewas. An admin sends the money by hand and marks it paid.
+- [x] **9** Notifications: mark unread, delete, mark all read, preferences.
+- [x] **10** Document upload, virus scan (when `CLAMAV_HOST` is set) and verification status.
+- [x] **11 / R5** Support tickets work for staff accounts.
+- [x] **12** Demand: built as a board (busiest restaurants, busy hours), not a map. `GET /logistics/demand`.
+- **R4**, part by part:
+  - [x] Restaurant amount and pay-back (7 Dec 2026). Sending `PAY_VENDOR` records the food total (order total minus delivery fee) as `vendorPaidAmount`. It is paid back into the rider's balance on delivery, or after an admin's check if the delivery failed.
+  - [x] Cash-out (item 8).
+  - [x] ~~Pickup / drop-off coordinates~~ Dropped: live location was removed in Nov 2026 and partner routes no longer carry coordinates.
+  - [ ] Customer ratings of riders (listed under "Still open").
 
 **Platform and quality (P3)**
-- [ ] **13** One error format with a stable `code`, plus `X-Request-Id`
-- [ ] **14** `GET /app/config` (minimum app version, maintenance flag, contacts, legal URLs)
-- [ ] **15** Staging environment, always-on hosting
-- [ ] **16 / 21** Online state: return the saved state, `lastSeenAt`, automatic offline
-- [ ] **17** Publish the privacy policy and terms
-- [ ] **18** Preferences stored on the account, and acted on by the server
-- [ ] **19** Partner location
-- [ ] **20** Profile edits (plate, vehicle, phone, photo)
-- [ ] Replace the placeholders listed near the end of this file
+- [x] **13** One error format with a stable `code`, plus `X-Request-Id`.
+- [x] **14** `GET /app/config?app=partner&version=…`. The update gate only blocks once `APP_MIN_VERSION_PARTNER` is set on the host.
+- [ ] **15** Staging environment, always-on hosting (listed under "Still open").
+- [x] **16 / 21** `PATCH /logistics/me` returns the saved state; `GET /logistics/me` has `lastSeenAt`. Automatic offline exists but is switched off (`PARTNER_AUTO_OFFLINE=false`).
+- [ ] **17** Privacy policy and terms (listed under "Still open").
+- [x] **18** Preferences are stored on the account. Only `notifications.newJobs` and `notifications.sound` are acted on; the rest are saved only.
+- [x] ~~**19** Partner location~~ Dropped: live location was removed in Nov 2026. `PUT /logistics/me/location` only counts as a heartbeat and stores nothing.
+- [x] **20** Profile edits (plate, vehicle type, phone, photo). A new plate or vehicle type needs the documents approved again.
+- [ ] Placeholders (listed under "Still open").
 
-**Already done on the backend (no action, listed so nobody redoes them)**
+**Already done before 2 Nov 2026**
 - `/logistics/*` is limited to `DELIVERY_PARTNER` and `ADMIN` (`RolesGuard`).
 - A partner can only change status or verify the code on deliveries assigned to them.
 - Stage changes follow a fixed order (`NEXT_STATUS`), so skips and repeats are rejected.
@@ -51,7 +64,9 @@ The checklist below covers every item in this file. Details for each are further
 
 ---
 
-**Endpoints the app uses today**
+## Original requests (as written up to 2 Nov 2026, kept for history)
+
+**Endpoints the app used on 2 Nov 2026**
 
 | Endpoint | Used for |
 |---|---|
