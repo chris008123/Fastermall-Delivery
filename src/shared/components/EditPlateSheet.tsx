@@ -6,12 +6,14 @@ import { AnimatedPressable } from '@/src/shared/components/AnimatedPressable';
 import { Button } from '@/src/shared/components/Button';
 import { useResolvedTheme } from '@/src/shared/hooks/useResolvedTheme';
 import { colors } from '@/src/theme';
+import { normalizePlate, plateProblem } from '@/src/utils/plate';
 
 interface EditPlateSheetProps {
   visible: boolean;
   onClose: () => void;
   initialValue: string;
-  onSave: (plate: string) => void;
+  /** Saves on the server. Throw to keep the sheet open and show the message. */
+  onSave: (plate: string) => Promise<void>;
 }
 
 // Follows the same bottom-sheet Modal convention as FareBreakdownSheet /
@@ -23,14 +25,41 @@ export function EditPlateSheet({ visible, onClose, initialValue, onSave }: EditP
   const { isDark } = useResolvedTheme();
   const theme = isDark ? colors.dark : colors.light;
   const [value, setValue] = useState(initialValue);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   // Reset the draft to the current plate each time the sheet opens, so a
   // prior unsaved edit doesn't linger if the partner reopens without saving.
   useEffect(() => {
-    if (visible) setValue(initialValue);
+    if (visible) {
+      setValue(initialValue);
+      setError(null);
+    }
   }, [visible, initialValue]);
 
-  const trimmed = value.trim();
+  const problem = plateProblem(value);
+  const unchanged = normalizePlate(value) === normalizePlate(initialValue);
+
+  const save = async () => {
+    if (problem) {
+      setError(problem);
+      return;
+    }
+    if (unchanged) {
+      onClose();
+      return;
+    }
+    setSaving(true);
+    setError(null);
+    try {
+      await onSave(normalizePlate(value));
+      onClose();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not save your plate number. Try again.');
+    } finally {
+      setSaving(false);
+    }
+  };
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
@@ -56,7 +85,12 @@ export function EditPlateSheet({ visible, onClose, initialValue, onSave }: EditP
 
           <TextInput accessibilityLabel="Plate number"
             value={value}
-            onChangeText={setValue}
+            onChangeText={(v) => {
+              setValue(v);
+              setError(null);
+            }}
+            maxLength={15}
+            editable={!saving}
             autoCapitalize="characters"
             autoFocus
             placeholder="e.g. AS 4471-24"
@@ -74,15 +108,22 @@ export function EditPlateSheet({ visible, onClose, initialValue, onSave }: EditP
             }}
           />
 
+          {error ? (
+            <Text className="text-caption" accessibilityLiveRegion="polite" style={{ color: colors.semantic.error }}>
+              {error}
+            </Text>
+          ) : null}
+
+          <Text className="text-caption" style={{ color: theme.textSecondary }}>
+            A new plate means a different motorcycle. You'll upload its vehicle registration and insurance again
+            for approval. You can't change it during a delivery.
+          </Text>
+
           <Button
-            title="Save"
+            title={saving ? 'Saving…' : 'Save'}
             variant="partner"
-            disabled={trimmed.length === 0}
-            onPress={() => {
-              if (trimmed.length === 0) return;
-              onSave(trimmed);
-              onClose();
-            }}
+            disabled={saving || normalizePlate(value).length === 0}
+            onPress={() => void save()}
           />
         </Pressable>
       </Pressable>

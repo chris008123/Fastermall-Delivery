@@ -12,6 +12,7 @@ import { IconCircle } from '@/src/shared/components/IconCircle';
 import { useNavClearance } from '@/src/shared/components/AppNav';
 import { StarRating } from '@/src/shared/components/StarRating';
 import { useResolvedTheme } from '@/src/shared/hooks/useResolvedTheme';
+import { useToast } from '@/src/shared/toast/ToastProvider';
 import { selectVerificationSummary, useDocumentsStore } from '@/src/stores/documentsStore';
 import { selectPartnerRating, useJobsStore } from '@/src/stores/jobsStore';
 import { usePartnerStore } from '@/src/stores/partnerStore';
@@ -30,6 +31,7 @@ export default function ProfileScreen() {
   const theme = isDark ? colors.dark : colors.light;
   const partner = usePartnerStore();
   const [editPlateVisible, setEditPlateVisible] = useState(false);
+  const { show: showToast } = useToast();
   const jobs = useJobsStore((s) => s.jobs);
   // selectPartnerRating returns a fresh object every call — computing it
   // *inside* the zustand selector (as this used to) hands
@@ -199,7 +201,16 @@ export default function ProfileScreen() {
         visible={editPlateVisible}
         onClose={() => setEditPlateVisible(false)}
         initialValue={partner.vehiclePlate ?? ''}
-        onSave={(plate) => partner.setVehiclePlate(plate)}
+        onSave={async (plate) => {
+          const { documentsReset } = await partner.setVehiclePlate(plate);
+          if (documentsReset.length) {
+            // The server sent the old vehicle's papers back; show them as such.
+            void useDocumentsStore.getState().load();
+            showToast('Plate saved. Upload your vehicle registration and insurance again.', 'warning');
+          } else {
+            showToast('Plate number saved.');
+          }
+        }}
       />
 
       <AnimatedPressable onPress={() => router.push('/documents')} scaleTo={0.98}>
