@@ -40,3 +40,37 @@ describe('app config', () => {
     await expect(fetchAppConfig('1.0.0')).resolves.toBeNull();
   });
 });
+
+// The privacy policy and terms used to open a placeholder address written
+// into the app. They now come from the server (GET /app/config → legal).
+describe('legal pages', () => {
+  const { legalPageUrl, resetAppConfigCache } = require('@/src/services/appConfig');
+  const legal = { privacyUrl: 'https://api.example/legal/privacy/page', termsUrl: 'https://api.example/legal/terms/page' };
+  const answer = (body: unknown) => ({ ok: true, json: async () => ({ success: true, data: body }) });
+
+  beforeEach(() => resetAppConfigCache());
+
+  it('reads the two links from the config', () => {
+    expect(parseAppConfig(config({ legal }))?.legal).toEqual(legal);
+    expect(parseAppConfig(config())?.legal).toEqual({ privacyUrl: null, termsUrl: null });
+  });
+
+  it('only accepts https links', () => {
+    expect(parseAppConfig(config({ legal: { privacyUrl: 'http://x.co/p', termsUrl: 'javascript:alert(1)' } }))?.legal).toEqual({ privacyUrl: null, termsUrl: null });
+  });
+
+  it('gives the link the server sent, asking once', async () => {
+    const fetchMock = jest.fn().mockResolvedValue(answer(config({ legal })));
+    global.fetch = fetchMock as never;
+    await expect(legalPageUrl('privacy')).resolves.toBe(legal.privacyUrl);
+    await expect(legalPageUrl('terms')).resolves.toBe(legal.termsUrl);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('gives nothing when the server cannot be reached or has no link, never a made-up address', async () => {
+    global.fetch = jest.fn().mockRejectedValue(new Error('offline')) as never;
+    await expect(legalPageUrl('privacy')).resolves.toBeNull();
+    global.fetch = jest.fn().mockResolvedValue(answer(config())) as never;
+    await expect(legalPageUrl('terms')).resolves.toBeNull();
+  });
+});

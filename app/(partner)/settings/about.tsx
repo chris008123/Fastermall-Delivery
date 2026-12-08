@@ -1,15 +1,14 @@
 import Constants from 'expo-constants';
 import { FileText, Package, ScrollText } from 'lucide-react-native';
-import { Alert, Linking, Platform, ScrollView, Text, View } from 'react-native';
+import { Alert, Platform, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BackButton } from '@/src/shared/components/BackButton';
 import { GlassView } from '@/src/shared/components/GlassView';
 import { SettingsRow, SettingsRowSpacer } from '@/src/shared/components/SettingsRow';
 import { useResolvedTheme } from '@/src/shared/hooks/useResolvedTheme';
 import { colors } from '@/src/theme';
+import { openLegalPage } from '@/src/services/legal';
 import { useScreenBottomPadding } from '@/src/shared/hooks/useScreenBottomPadding';
-
-const LEGAL_BASE_URL = 'https://fastermall.com';
 
 export default function AboutScreen() {
   const insets = useSafeAreaInsets();
@@ -26,10 +25,6 @@ export default function AboutScreen() {
     (Platform.OS === 'ios'
       ? Constants.expoConfig?.ios?.buildNumber
       : Constants.expoConfig?.android?.versionCode?.toString()) ?? 'Not set';
-
-  const openLegal = (path: string) => {
-    Linking.openURL(`${LEGAL_BASE_URL}${path}`).catch(() => {});
-  };
 
   return (
     <ScrollView
@@ -66,7 +61,7 @@ export default function AboutScreen() {
           iconColor={colors.accent.blue}
           iconBg="rgba(59, 130, 196, 0.14)"
           label="Terms of service"
-          onPress={() => openLegal('/terms')}
+          onPress={() => void openLegalPage('terms')}
         />
         <SettingsRowSpacer />
         <SettingsRow
@@ -74,7 +69,7 @@ export default function AboutScreen() {
           iconColor={colors.accent.blue}
           iconBg="rgba(59, 130, 196, 0.14)"
           label="Privacy policy"
-          onPress={() => openLegal('/privacy')}
+          onPress={() => void openLegalPage('privacy')}
         />
         <SettingsRowSpacer />
         <SettingsRow
