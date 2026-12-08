@@ -4,12 +4,14 @@ import { apiFetch } from '@/src/services/api';
 // The partner's own data (servers from Dec 2026):
 //   GET  /staff/me/data-export            everything stored about them, as JSON
 //   GET    /staff/me/deletion-request        is a deletion pending, and when
-//   POST   /staff/me/deletion-request { password, acceptLoseBalance? }
+//   POST   /staff/me/deletion-request { password }
 //          deletes the account 48 hours later unless cancelled. Refused
-//          (409) while carrying a delivery (DELIVERIES_IN_PROGRESS) or with a
-//          cash-out waiting (CASH_OUT_PENDING); while still owed money
-//          (BALANCE_REMAINING) until the partner agrees to lose it. A wrong
-//          password is 400 INVALID_CURRENT_PASSWORD.
+//          (409) while carrying a delivery (DELIVERIES_IN_PROGRESS). Money
+//          still owed is paid first (since 4 Dec 2026): the whole balance
+//          becomes one last cash-out to the payout number and the deletion
+//          waits until it is paid. Without a payout number: 400
+//          NO_PAYOUT_DESTINATION. A wrong password is 400
+//          INVALID_CURRENT_PASSWORD.
 //   DELETE /staff/me/deletion-request        cancels it
 
 type Wrapped<T> = { success?: boolean; data?: T };
@@ -29,9 +31,14 @@ export interface DeletionStatus {
   requestedAt: string | null;
   /** When the account will be deleted (48 hours after the request). */
   scheduledFor: string | null;
+  /** Requests made by older app versions only: always false now. */
   forfeitsBalance: boolean;
   /** What the partner is still owed, in pesewas. */
   balancePesewas: number;
+  /** The deletion waits for a cash-out to be paid. */
+  waitingForCashOut?: boolean;
+  /** Answer to a new request: the last cash-out of what is owed, if any. */
+  finalCashOut?: { amountPesewas: number } | null;
 }
 
 export async function getDeletionStatus(): Promise<DeletionStatus> {
@@ -40,14 +47,13 @@ export async function getDeletionStatus(): Promise<DeletionStatus> {
 
 /**
  * Asks for the account to be deleted. It happens 48 hours later unless
- * cancelled. When money is still owed, `acceptLoseBalance` must be true
- * (the partner agreed to lose it).
+ * cancelled, and not before what the partner is owed has been paid.
  */
-export async function requestDeletion(password: string, acceptLoseBalance: boolean): Promise<DeletionStatus> {
+export async function requestDeletion(password: string): Promise<DeletionStatus> {
   return unwrap(
     await apiFetch<DeletionStatus | Wrapped<DeletionStatus>>('/staff/me/deletion-request', {
       method: 'POST',
-      body: JSON.stringify({ password, ...(acceptLoseBalance ? { acceptLoseBalance: true } : {}) }),
+      body: JSON.stringify({ password }),
     }),
   );
 }

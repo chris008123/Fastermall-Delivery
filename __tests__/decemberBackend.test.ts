@@ -45,13 +45,11 @@ describe('document upload: virus check', () => {
 });
 
 describe('partner account', () => {
-  it('asks for deletion in 48 hours; agreeing to lose what is owed only when needed', async () => {
+  it('asks for deletion in 48 hours with the password only (nothing owed is given up)', async () => {
     const status = { requested: true, requestedAt: 'x', scheduledFor: '2026-12-05T10:00:00Z', forfeitsBalance: false, balancePesewas: 0 };
     mockApiFetch.mockResolvedValue({ success: true, data: status });
-    await expect(requestDeletion('secret', false)).resolves.toEqual(status);
+    await expect(requestDeletion('secret')).resolves.toEqual(status);
     expect(mockApiFetch).toHaveBeenCalledWith('/staff/me/deletion-request', { method: 'POST', body: JSON.stringify({ password: 'secret' }) });
-    await requestDeletion('secret', true);
-    expect(mockApiFetch).toHaveBeenLastCalledWith('/staff/me/deletion-request', { method: 'POST', body: JSON.stringify({ password: 'secret', acceptLoseBalance: true }) });
   });
 
   it('reads and cancels a pending deletion', async () => {
