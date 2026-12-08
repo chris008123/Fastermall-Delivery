@@ -6,11 +6,10 @@ Everything the partner app asked the backend for, in one place. First written 24
 
 ## Start here: where each item stands
 
-**Still open (4)**
+**Still open (3)**
 - [ ] **R4, customer ratings of riders.** Not built; waiting on a business decision. The rest of R4 is done: see R4 below.
 - [ ] **15** Staging environment and always-on hosting. Not code; nothing has been set up.
 - [ ] **17** Publish the privacy policy and terms. The backend can serve legal pages an admin writes (`/legal/:slug/page`) and sends their links in `GET /app/config` (`PRIVACY_URL`, `TERMS_URL`), but the pages still have to be written and the links set on the host.
-- [ ] **Placeholders in the app.** `support@fastermall.com` in `src/config/contact.ts` and `https://fastermall.com` in `settings/about.tsx` and `settings/privacy.tsx` are still hard-coded. Read them from `GET /app/config` once the real values are set on the host.
 
 **App-side follow-up found during this check: done**
 - [x] **R3** The app used to show the order's `deliveryFee` as the rider's "Delivery earning", while the backend pays a flat amount per delivery. Fixed 8 Dec 2026: the backend sends the real amount on each food job as `partnerEarning`, and the app shows that (`src/utils/earning.ts`). The delivery fee is never shown as pay.
@@ -52,7 +51,7 @@ Everything the partner app asked the backend for, in one place. First written 24
 - [x] **18** Preferences are stored on the account. Only `notifications.newJobs` and `notifications.sound` are acted on; the rest are saved only.
 - [x] ~~**19** Partner location~~ Dropped: live location was removed in Nov 2026. `PUT /logistics/me/location` only counts as a heartbeat and stores nothing.
 - [x] **20** Profile edits (plate, vehicle type, phone, photo). A new plate or vehicle type needs the documents approved again.
-- [ ] Placeholders (listed under "Still open").
+- [x] Placeholders: gone (8 Dec 2026). The unused support email was deleted and the legal links come from `GET /app/config`.
 
 **Already done before 2 Nov 2026**
 - `/logistics/*` is limited to `DELIVERY_PARTNER` and `ADMIN` (`RolesGuard`).

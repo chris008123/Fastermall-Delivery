@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import { AlertTriangle, Database, Download, FileText, MapPin, ScrollText, Trash2 } from 'lucide-react-native';
 import { useState } from 'react';
-import { Alert, Linking, ScrollView, Text, View } from 'react-native';
+import { Alert, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BackButton } from '@/src/shared/components/BackButton';
 import { GlassView } from '@/src/shared/components/GlassView';
@@ -9,21 +9,14 @@ import { SettingsRow, SettingsRowSpacer } from '@/src/shared/components/Settings
 import { useResolvedTheme } from '@/src/shared/hooks/useResolvedTheme';
 import { colors } from '@/src/theme';
 import { exportMyData } from '@/src/services/account';
+import { openLegalPage } from '@/src/services/legal';
 import { useScreenBottomPadding } from '@/src/shared/hooks/useScreenBottomPadding';
-
-// Placeholder domain — swap for the real legal-pages URL once Fastermall
-// publishes one; kept as a single constant so that's a one-line change.
-const LEGAL_BASE_URL = 'https://fastermall.com';
 
 export default function PrivacyScreen() {
   const insets = useSafeAreaInsets();
   const bottomPadding = useScreenBottomPadding();
   const { isDark } = useResolvedTheme();
   const theme = isDark ? colors.dark : colors.light;
-
-  const openLegal = (path: string) => {
-    Linking.openURL(`${LEGAL_BASE_URL}${path}`).catch(() => {});
-  };
 
   const [exporting, setExporting] = useState(false);
   const requestDataExport = async () => {
@@ -58,7 +51,7 @@ export default function PrivacyScreen() {
             iconColor={colors.accent.blue}
             iconBg="rgba(59, 130, 196, 0.14)"
             label="Privacy policy"
-            onPress={() => openLegal('/privacy')}
+            onPress={() => void openLegalPage('privacy')}
           />
           <SettingsRowSpacer />
           <SettingsRow
@@ -66,7 +59,7 @@ export default function PrivacyScreen() {
             iconColor={colors.accent.blue}
             iconBg="rgba(59, 130, 196, 0.14)"
             label="Terms of service"
-            onPress={() => openLegal('/terms')}
+            onPress={() => void openLegalPage('terms')}
           />
         </GlassView>
       </View>

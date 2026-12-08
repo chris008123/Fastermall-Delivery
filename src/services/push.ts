@@ -115,6 +115,14 @@ export async function registerForPush(): Promise<boolean> {
  * Removes this phone from the account. Call before the session is cleared:
  * the request needs the token.
  */
+/** This phone's push token, forgotten here. For sign-out, which hands it to
+ * POST /staff/logout so the server removes it together with the session. */
+export function takePushToken(): string | null {
+  const token = currentToken;
+  currentToken = null;
+  return token;
+}
+
 export async function unregisterFromPush(): Promise<void> {
   const token = currentToken;
   currentToken = null;

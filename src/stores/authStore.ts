@@ -1,11 +1,11 @@
 import { create } from 'zustand';
-import { unregisterFromPush } from '@/src/services/push';
+import { takePushToken } from '@/src/services/push';
 import {
   ApiError,
   apiFetch,
   clearAccessToken,
   getAccessToken,
-  saveAccessToken,
+  saveSession,
   setSessionExpiredHandler,
 } from '@/src/services/api';
 import { setMonitoringUser } from '@/src/services/monitoring';
@@ -22,6 +22,8 @@ interface LoginResponse {
   success: boolean;
   data: {
     accessToken: string;
+    /** Renews the session when the access token runs out (see apiFetch). */
+    refreshToken?: string;
   };
 }
 
@@ -70,7 +72,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       }),
     });
 
-    await saveAccessToken(response.data.accessToken);
+    await saveSession(response.data.accessToken, response.data.refreshToken);
 
     const meResponse = await apiFetch<MeResponse>('/staff/me');
 
@@ -159,8 +161,20 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   signOut: async () => {
-    // Stop pushes to this phone while the session can still authorise it.
-    await unregisterFromPush();
+    // Tell the server while the session can still authorise it: it ends the
+    // session there (so the tokens stop working even if someone copied them)
+    // and stops pushes to this phone. Signing out must work without a
+    // connection too, so a failure here is not an error.
+    const pushToken = takePushToken();
+    try {
+      await apiFetch('/staff/logout', {
+        method: 'POST',
+        body: JSON.stringify(pushToken ? { pushToken } : {}),
+        timeoutMs: 8000,
+      });
+    } catch {
+      // The server ends an unused session by itself after 30 days.
+    }
     await clearAccessToken();
 
     // Flip to signed-out first so the partner screens leave before their
