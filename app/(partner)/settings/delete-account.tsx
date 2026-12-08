@@ -1,18 +1,19 @@
-import { AlertTriangle, Check, Clock, KeyRound } from 'lucide-react-native';
+import { AlertTriangle, Clock, KeyRound, Wallet } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { AnimatedPressable } from '@/src/shared/components/AnimatedPressable';
 import { BackButton } from '@/src/shared/components/BackButton';
 import { Button } from '@/src/shared/components/Button';
 import { GlassView } from '@/src/shared/components/GlassView';
+import { PayoutDestinationForm } from '@/src/shared/components/PayoutDestinationForm';
 import { useResolvedTheme } from '@/src/shared/hooks/useResolvedTheme';
 import { useScreenBottomPadding } from '@/src/shared/hooks/useScreenBottomPadding';
 import { useToast } from '@/src/shared/toast/ToastProvider';
 import { haptics } from '@/src/shared/utils/haptics';
 import { cancelDeletion, getDeletionStatus, requestDeletion, type DeletionStatus } from '@/src/services/account';
 import { colors } from '@/src/theme';
-import { formatCurrency } from '@/src/utils/money';
+import { usePayoutStore } from '@/src/stores/payoutStore';
+import { deletionMoneyNote } from '@/src/utils/deletionMoney';
 
 const when = (iso: string) =>
   new Date(iso).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
@@ -20,8 +21,9 @@ const when = (iso: string) =>
 /**
  * Settings > Privacy & data > Delete account. The account is deleted 48
  * hours after the request, so a change of mind (or a mistake) can be undone;
- * the partner can keep working meanwhile. Money still owed is lost, so the
- * partner has to tick that they agree before asking.
+ * the partner can keep working meanwhile. Money still owed is paid to their
+ * mobile money number first and the deletion waits for it, so a payout
+ * number is needed before asking.
  */
 export default function DeleteAccountScreen() {
   const insets = useSafeAreaInsets();
@@ -32,7 +34,7 @@ export default function DeleteAccountScreen() {
   const [status, setStatus] = useState<DeletionStatus | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [password, setPassword] = useState('');
-  const [agree, setAgree] = useState(false);
+  const payout = usePayoutStore();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -52,14 +54,20 @@ export default function DeleteAccountScreen() {
   }, []);
 
   const owed = status?.balancePesewas ?? 0;
+  // Where what they're owed goes; only needed while something is owed.
+  useEffect(() => {
+    if (owed > 0 && !payout.loaded && !payout.isLoading && !payout.error) void payout.load();
+  }, [owed, payout]);
+  const note = status ? deletionMoneyNote(status, payout.destination, status.finalCashOut?.amountPesewas) : null;
+  const waitingForNumber = owed > 0 && !payout.loaded;
 
   const ask = async () => {
     if (!password) return setError('Enter your password to confirm.');
-    if (owed > 0 && !agree) return setError('Tick the box to agree to lose the money you are owed, or cash it out first.');
+    if (note?.needsPayoutNumber) return setError('Add the mobile money number we should pay you on first.');
     setBusy(true);
     setError(null);
     try {
-      const next = await requestDeletion(password, owed > 0 && agree);
+      const next = await requestDeletion(password);
       setStatus(next);
       setPassword('');
       haptics.success();
@@ -76,7 +84,6 @@ export default function DeleteAccountScreen() {
     setError(null);
     try {
       setStatus(await cancelDeletion());
-      setAgree(false);
       haptics.success();
       show('Your account will not be deleted.', 'success');
     } catch (e) {
@@ -115,10 +122,8 @@ export default function DeleteAccountScreen() {
               <Text className="text-body" style={{ color: theme.textSecondary }}>
                 Until then everything works as normal. Changed your mind? Cancel below and nothing is deleted.
               </Text>
-              {status.forfeitsBalance ? (
-                <Text className="text-body" style={{ color: theme.textSecondary }}>
-                  You agreed to lose the money you are still owed. Cancel and cash out first if you want to keep it.
-                </Text>
+              {note ? (
+                <Text className="text-body" style={{ color: theme.textSecondary }}>{note.text}</Text>
               ) : null}
             </GlassView>
             {error ? <Text accessibilityRole="alert" className="text-body" style={{ color: colors.semantic.error }}>{error}</Text> : null}
@@ -139,27 +144,18 @@ export default function DeleteAccountScreen() {
               </Text>
             </GlassView>
 
-            {owed > 0 ? (
-              <GlassView radius="card" style={{ padding: 18, gap: 12, borderWidth: 1.5, borderColor: colors.semantic.error }}>
-                <Text className="text-body font-semibold" style={{ color: theme.text }}>
-                  You are still owed {formatCurrency(owed / 100)}.
-                </Text>
-                <Text className="text-body" style={{ color: theme.textSecondary }}>
-                  If you delete your account you lose this money. Cash it out from your wallet first to keep it.
-                </Text>
-                <AnimatedPressable
-                  onPress={() => setAgree((a) => !a)}
-                  accessibilityRole="checkbox"
-                  accessibilityState={{ checked: agree }}
-                  accessibilityLabel={`I agree to lose ${formatCurrency(owed / 100)}`}
-                  style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}
-                >
-                  <View style={{ width: 24, height: 24, borderRadius: 6, borderWidth: 2, borderColor: agree ? colors.semantic.error : theme.border, backgroundColor: agree ? colors.semantic.error : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
-                    {agree ? <Check size={16} color="#fff" /> : null}
-                  </View>
-                  <Text className="text-body" style={{ color: theme.text, flex: 1 }}>I agree to lose {formatCurrency(owed / 100)}</Text>
-                </AnimatedPressable>
+            {note ? (
+              <GlassView radius="card" style={{ padding: 18, gap: 12, borderWidth: 1.5, borderColor: colors.partner.orange }}>
+                <View style={{ flexDirection: 'row', gap: 10, alignItems: 'flex-start' }}>
+                  <Wallet size={20} color={colors.partner.orange} style={{ marginTop: 2 }} />
+                  <Text className="text-body" style={{ color: theme.text, flex: 1 }}>{note.text}</Text>
+                </View>
+                {note.needsPayoutNumber ? (
+                  <PayoutDestinationForm onSave={(network, number, pw) => payout.save(network, number, pw)} />
+                ) : null}
               </GlassView>
+            ) : waitingForNumber && payout.error ? (
+              <Text accessibilityRole="alert" className="text-body" style={{ color: colors.semantic.error }}>{payout.error}</Text>
             ) : null}
 
             <View style={{ gap: 6 }}>
@@ -182,7 +178,7 @@ export default function DeleteAccountScreen() {
 
             {error ? <Text accessibilityRole="alert" className="text-body" style={{ color: colors.semantic.error }}>{error}</Text> : null}
 
-            <Button title="Delete my account in 48 hours" variant="destructive" fullWidth loading={busy} disabled={busy || (owed > 0 && !agree)} onPress={() => void ask()} />
+            <Button title="Delete my account in 48 hours" variant="destructive" fullWidth loading={busy} disabled={busy || waitingForNumber || !!note?.needsPayoutNumber} onPress={() => void ask()} />
           </>
         ) : null}
       </ScrollView>
