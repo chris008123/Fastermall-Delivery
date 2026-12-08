@@ -34,7 +34,7 @@ Checked against the code on 8 Dec 2026. Almost everything talks to the backend n
 | Area | State |
 |---|---|
 | Applying to be a partner, setting a password | Real (`POST /partner-applications`, then the emailed setup code) |
-| Sign-in, profile, online switch | Real. There is no token refresh or server-side logout call yet: the session ends when the access token expires (12 hours by default) and the partner signs in again |
+| Sign-in, profile, online switch | Real. The access token (12 hours by default) is renewed with the refresh token, so a partner stays signed in; signing out ends the session on the server too (`src/services/api.ts`) |
 | Forgot, reset and change password | Real |
 | Job list, accepting, stages, handover code | Real. Paying the restaurant is sent to the server (`PAY_VENDOR`), which pays the food total back. Only the "type the customer's code" step is remembered on the phone |
 | Rider's pay shown on a job | Real: the server's `partnerEarning` (a flat amount an admin sets). Never the order's delivery fee, which is what the customer paid (`src/utils/earning.ts`) |
@@ -49,12 +49,10 @@ Checked against the code on 8 Dec 2026. Almost everything talks to the backend n
 | Update check | Real (`GET /app/config`). It only blocks once a minimum version is set on the server |
 | Account deletion and data export | Real, in the app. Deletion happens 48 hours after the request and can be cancelled; money owed is paid out first |
 | Delivery and navigation preferences, appearance | Saved on the phone only. The delivery ones do not change which jobs are offered (the screen says so) |
-| Plate number on the profile | Saved on the phone only. The backend can store it (`PATCH /logistics/me`) but the app does not send it yet |
+| Plate number on the profile | Real (`PATCH /logistics/me`). A new plate sends the vehicle registration and insurance back for a new upload. The Walking / Motorcycle switch on the same screen is still on the phone only |
 | Two-factor sign-in, trusted devices | Not built (the Security screen says "Not available yet") |
 | Partner location, live map | Removed. The map component is saved in `docs/maps/` |
-| Support email and legal links | Placeholders: `support@fastermall.com` in `src/config/contact.ts`, `https://fastermall.com` in `settings/about.tsx` and `settings/privacy.tsx` |
-
-`src/data/mockJobs.ts` and `src/data/mockLedger.ts` are left over from before the backend was connected. Nothing imports them.
+| Privacy policy and terms links | Real: the addresses come from `GET /app/config` (`src/services/legal.ts`). Nothing is written into the app |
 
 `BACKEND_CHANGES_NEEDED.md` lists what the app asked the backend for and where each item stands. How each route works is in the backend repo (`PARTNER_APP_INTEGRATION.md`, `APP_CHANGES.md`).
 
@@ -62,7 +60,7 @@ Checked against the code on 8 Dec 2026. Almost everything talks to the backend n
 
 - `app/` — screens (Expo Router): `(auth)`, `(partner)`
 - `src/stores/` — app state (zustand). Anything tied to one partner's account must be cleared in `src/stores/sessionReset.ts`
-- `src/services/api.ts` — the API client (30 second timeout, ends the session on a 401)
+- `src/services/api.ts` — the API client (30 second timeout; on a 401 it renews the session once and only then ends it)
 - `src/utils/` — small pure helpers, all covered by tests in `__tests__/`
 - `src/theme/` — colours, spacing, motion
 - `docs/` — release checklist, device test checklist, data notes, map restore steps
