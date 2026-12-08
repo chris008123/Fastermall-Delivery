@@ -29,18 +29,34 @@ Crash reporting (Sentry) is off unless `EXPO_PUBLIC_SENTRY_DSN` is set, and it i
 
 ## What is real and what is not
 
+Checked against the code on 8 Dec 2026. Almost everything talks to the backend now.
+
 | Area | State |
 |---|---|
-| Sign-in, session, profile, online switch | Real (backend) |
-| Job list, accepting, stages, handover code | Real (backend). Two steps, paying the vendor and typing the customer's code, exist only in the app and are remembered on the phone |
-| Notifications list and mark-as-read | Live (`GET /notifications`, `PATCH /notifications/:id/read`). "Mark unread" stays on the phone |
-| Wallet and cash-out, documents, support, demand | Mock data |
-| Payout destination | Saved on the phone only |
-| Delivery, navigation and notification preferences | Saved on the phone; they do not change behaviour yet (the screens say so) |
-| Push notifications, partner location, live map | Not built. The map component is saved in `docs/maps/` |
-| Account deletion | A request to support by email; no in-app deletion yet |
+| Applying to be a partner, setting a password | Real (`POST /partner-applications`, then the emailed setup code) |
+| Sign-in, profile, online switch | Real. There is no token refresh or server-side logout call yet: the session ends when the access token expires (12 hours by default) and the partner signs in again |
+| Forgot, reset and change password | Real |
+| Job list, accepting, stages, handover code | Real. Paying the restaurant is sent to the server (`PAY_VENDOR`), which pays the food total back. Only the "type the customer's code" step is remembered on the phone |
+| Rider's pay shown on a job | Real: the server's `partnerEarning` (a flat amount an admin sets). Never the order's delivery fee, which is what the customer paid (`src/utils/earning.ts`) |
+| Wallet, ledger, cash-out, payout number | Real. An admin sends the money by hand, so a cash-out shows as pending until then |
+| Documents | Real (upload and verification status) |
+| Notifications | Real: list, read and unread, mark all read, delete, unread count |
+| Push notifications | Real. The phone registers with `POST /notifications/devices`. Needs a build that includes `expo-notifications`, not Expo Go |
+| Notification switches | Real (`/logistics/me/preferences`). The server acts on new jobs, job updates, payments and sound. Vibration stays on the phone |
+| Support chat | Real (`/support/tickets`). The help topics and their answers are text built into the app (`src/data/mockSupport.ts`) |
+| "Call support" number | Real: the number an admin sets (`GET /settings`). Until one is set the buttons open the Support screen |
+| Demand | Real: busiest restaurants and busy hours (`GET /logistics/demand`). A list, not a map |
+| Update check | Real (`GET /app/config`). It only blocks once a minimum version is set on the server |
+| Account deletion and data export | Real, in the app. Deletion happens 48 hours after the request and can be cancelled; money owed is paid out first |
+| Delivery and navigation preferences, appearance | Saved on the phone only. The delivery ones do not change which jobs are offered (the screen says so) |
+| Plate number on the profile | Saved on the phone only. The backend can store it (`PATCH /logistics/me`) but the app does not send it yet |
+| Two-factor sign-in, trusted devices | Not built (the Security screen says "Not available yet") |
+| Partner location, live map | Removed. The map component is saved in `docs/maps/` |
+| Support email and legal links | Placeholders: `support@fastermall.com` in `src/config/contact.ts`, `https://fastermall.com` in `settings/about.tsx` and `settings/privacy.tsx` |
 
-What the backend still has to provide is in `BACKEND_CHANGES_NEEDED.md`.
+`src/data/mockJobs.ts` and `src/data/mockLedger.ts` are left over from before the backend was connected. Nothing imports them.
+
+`BACKEND_CHANGES_NEEDED.md` lists what the app asked the backend for and where each item stands. How each route works is in the backend repo (`PARTNER_APP_INTEGRATION.md`, `APP_CHANGES.md`).
 
 ## Where things are
 
