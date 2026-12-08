@@ -19,6 +19,7 @@ import { View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { AppGate } from '@/src/shared/components/AppGate';
 import { BootErrorScreen } from '@/src/shared/components/BootErrorScreen';
 import { useResolvedTheme } from '@/src/shared/hooks/useResolvedTheme';
 import { useStoreHydrated } from '@/src/shared/hooks/useStoreHydrated';
@@ -130,20 +131,22 @@ function RootLayout() {
           />
 
           <ToastProvider>
-            <Stack
-              screenOptions={{
-                headerShown: false,
-                contentStyle: {
-                  backgroundColor: isDark
-                    ? colors.dark.background
-                    : colors.light.background,
-                },
-              }}
-            >
-              <Stack.Screen name="index" />
-              <Stack.Screen name="(auth)" />
-              <Stack.Screen name="(partner)" />
-            </Stack>
+            <AppGate>
+              <Stack
+                screenOptions={{
+                  headerShown: false,
+                  contentStyle: {
+                    backgroundColor: isDark
+                      ? colors.dark.background
+                      : colors.light.background,
+                  },
+                }}
+              >
+                <Stack.Screen name="index" />
+                <Stack.Screen name="(auth)" />
+                <Stack.Screen name="(partner)" />
+              </Stack>
+            </AppGate>
           </ToastProvider>
         </SafeAreaProvider>
       </View>
