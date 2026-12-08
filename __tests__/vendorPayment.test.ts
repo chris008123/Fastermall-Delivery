@@ -73,7 +73,7 @@ describe('marking the restaurant paid', () => {
       startCoordinate: { latitude: 0, longitude: 0 },
       pickup: { label: 'Kitchen', sub: 'Pickup', coordinate: { latitude: 0, longitude: 0 } },
       dropoff: { label: 'Hall', sub: 'Ama', coordinate: { latitude: 0, longitude: 0 } },
-      distanceKm: 1, etaMinutes: 0, deliveryFee: 12.5, itemsSummary: '1x Rice', customerName: 'Ama', deliveryCode: '',
+      distanceKm: 1, etaMinutes: 0, earning: 15, itemsSummary: '1x Rice', customerName: 'Ama', deliveryCode: '',
       createdAt: '2026-12-05T10:00:00Z', vendorPayoutAmount: 50, vendorPaymentRecorded: false, ...over,
     }) as Job;
   const delivery = (status: string) => ({ success: true, data: { id: 'd1', status, createdAt: '2026-12-05T10:00:00Z', order } });

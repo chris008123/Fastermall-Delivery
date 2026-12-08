@@ -12,6 +12,7 @@ import type {
 import { applyLocalStage, pruneLocalStages } from '@/src/utils/localStages';
 import { isAtFoodJobLimit, MAX_ACTIVE_FOOD_JOBS } from '@/src/utils/jobFilters';
 import { vendorPaymentInfo } from '@/src/utils/vendorPayment';
+import { partnerEarning } from '@/src/utils/earning';
 
 type BackendDeliveryStatus =
   | 'ASSIGNED'
@@ -84,6 +85,8 @@ interface BackendDelivery {
   /** Food: what the partner paid the restaurant, once recorded. */
   vendorPaidAmount?: number | string | null;
   vendorReimbursedAt?: string | null;
+  /** What the partner is paid for the delivery itself. */
+  partnerEarning?: number | string | null;
 }
 
 interface JobsState {
@@ -273,10 +276,6 @@ function getItemsSummary(delivery: BackendDelivery): string {
     .join(', ');
 }
 
-function getDeliveryFee(delivery: BackendDelivery): number {
-  return toNumber(delivery.order?.deliveryFee);
-}
-
 function mapBackendStatusToStage(
   status: BackendDeliveryStatus,
   available: boolean,
@@ -380,7 +379,7 @@ function mapDeliveryToJob(
      */
     etaMinutes: 0,
 
-    deliveryFee: getDeliveryFee(delivery),
+    earning: partnerEarning(delivery),
 
     ...(vendorPayment
       ? {

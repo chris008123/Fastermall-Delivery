@@ -12,7 +12,7 @@ export interface FareBreakdown {
   total: number;
 }
 
-/** Splits a job's delivery fee into the components a partner actually
+/** Splits a job's earning into the components a partner actually
  * cares about seeing — same rate card driving every job's fee, so the
  * numbers stay consistent no matter which job you tap into. Any
  * remainder (promos, surge, rounding) shows as a bonus line rather than
@@ -21,7 +21,8 @@ export function computeFareBreakdown(job: Job): FareBreakdown {
   const baseFare = BASE_FARE;
   const distanceAmount = round2(job.distanceKm * DISTANCE_RATE_PER_KM);
   const timeAmount = round2(job.etaMinutes * TIME_RATE_PER_MIN);
-  let bonus = round2(job.deliveryFee - baseFare - distanceAmount - timeAmount);
+  const total = job.earning ?? 0;
+  let bonus = round2(total - baseFare - distanceAmount - timeAmount);
 
   // Safety clamp: if the rate card ever overshoots the actual fee (e.g. a
   // very short, very cheap job), fold the shortfall back into the base
@@ -32,7 +33,7 @@ export function computeFareBreakdown(job: Job): FareBreakdown {
     bonus = 0;
   }
 
-  return { baseFare: adjustedBase, distanceAmount, timeAmount, bonus, total: job.deliveryFee };
+  return { baseFare: adjustedBase, distanceAmount, timeAmount, bonus, total };
 }
 
 function round2(n: number): number {

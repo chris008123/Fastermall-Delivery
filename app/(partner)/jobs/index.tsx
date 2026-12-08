@@ -19,6 +19,7 @@ import type { Job } from '@/src/types/job';
 import { findFreshJobIds, isAtFoodJobLimit, isOfferedOpenJob, MAX_ACTIVE_FOOD_JOBS, OFFERED_JOB_LABEL } from '@/src/utils/jobFilters';
 import { MoneyText } from '@/src/shared/components/MoneyText';
 import { tripSummary } from '@/src/utils/trip';
+import { earningTotal } from '@/src/utils/earning';
 
 // Layout ported from the app's GlassView design system, same merge pattern
 // as the Home screen: the real backend-connected data layer below
@@ -42,7 +43,7 @@ const SORT_OPTIONS: { value: SortOption; label: string }[] = [
 
 function sortJobs(jobs: Job[], sortBy: SortOption): Job[] {
   const sorted = [...jobs];
-  if (sortBy === 'HIGHEST_PAY') sorted.sort((a, b) => b.deliveryFee - a.deliveryFee);
+  if (sortBy === 'HIGHEST_PAY') sorted.sort((a, b) => (b.earning ?? 0) - (a.earning ?? 0));
   if (sortBy === 'CLOSEST') sorted.sort((a, b) => a.distanceKm - b.distanceKm);
   if (sortBy === 'SHORTEST') sorted.sort((a, b) => a.etaMinutes - b.etaMinutes);
   return sorted;
@@ -365,7 +366,7 @@ function JobCard({ job, disabled, isNew, onPress }: { job: Job; disabled: boolea
                 <Badge jobType={job.type} label={job.type} />
                 {isNew ? <Badge color={colors.accent.green} tint="rgba(62, 207, 142, 0.16)" label="New" /> : null}
               </View>
-              <MoneyText amount={job.deliveryFee} size="title" color={theme.text} />
+              {job.earning != null && <MoneyText amount={job.earning} size="title" color={theme.text} />}
             </View>
 
             <View style={{ gap: 4 }}>
@@ -408,7 +409,7 @@ function HistoryCard({ job }: { job: Job }) {
   const theme = isDark ? colors.dark : colors.light;
   // Only what came back to the partner: a failed job's fee isn't earned, and a
   // restaurant payment counts once it is paid back.
-  const total = (job.stage === 'FAILED' ? 0 : job.deliveryFee) + (job.vendorReimbursed ? job.vendorPayoutAmount ?? 0 : 0);
+  const total = earningTotal(job);
   const isFailed = job.stage === 'FAILED';
   const accent = isFailed ? colors.semantic.error : colors.jobType[job.type].bright;
 

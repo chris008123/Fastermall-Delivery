@@ -188,7 +188,7 @@ export default function ActiveDeliveryScreen() {
           {job.vendorPayoutAmount != null && job.vendorPaymentRecorded && (
             <SummaryRow label="Restaurant payment, paid back" amount={job.vendorPayoutAmount} theme={theme} />
           )}
-          <SummaryRow label="Delivery earning" amount={job.deliveryFee} theme={theme} />
+          {job.earning != null && <SummaryRow label="Delivery earning" amount={job.earning} theme={theme} />}
         </GlassView>
 
         <Button title="Back to jobs" variant="partner" fullWidth onPress={() => router.replace('/(partner)/jobs')} />
