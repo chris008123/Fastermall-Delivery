@@ -918,28 +918,3 @@ export const useJobsStore = create<JobsState>((set, get) => ({
     }
   },
 }));
-
-export function selectPartnerRating(jobs: Job[]) {
-  const rated = jobs.filter(
-    (job) =>
-      job.stage === 'COMPLETED' &&
-      job.rating != null,
-  );
-
-  if (rated.length === 0) {
-    return {
-      average: 0,
-      count: 0,
-    };
-  }
-
-  const total = rated.reduce(
-    (sum, job) => sum + (job.rating ?? 0),
-    0,
-  );
-
-  return {
-    average: total / rated.length,
-    count: rated.length,
-  };
-}

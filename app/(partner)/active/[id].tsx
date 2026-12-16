@@ -14,7 +14,6 @@ import { RouteStepper, type RouteStep } from '@/src/shared/components/RouteStepp
 import { extractDeliveryCode } from '@/src/utils/deliveryCode';
 import { SafetySheet } from '@/src/shared/components/SafetySheet';
 import { SlideToConfirm } from '@/src/shared/components/SlideToConfirm';
-import { StarRating } from '@/src/shared/components/StarRating';
 import { useResolvedTheme } from '@/src/shared/hooks/useResolvedTheme';
 import { haptics } from '@/src/shared/utils/haptics';
 import { pipelineFor, useJobsStore } from '@/src/stores/jobsStore';
@@ -174,14 +173,6 @@ export default function ActiveDeliveryScreen() {
           <Text className="text-body" style={{ color: theme.textSecondary, textAlign: 'center' }}>
             {job.customerName} confirmed the handover.
           </Text>
-          {job.rating != null && (
-            <View style={{ alignItems: 'center', gap: 4, marginTop: 4 }}>
-              <StarRating rating={job.rating} size={20} />
-              <Text className="text-caption" style={{ color: theme.textSecondary }}>
-                {job.customerName} rated this delivery {job.rating} star{job.rating === 1 ? '' : 's'}
-              </Text>
-            </View>
-          )}
         </View>
 
         <GlassView radius="card" style={{ padding: 18, gap: 10 }}>
