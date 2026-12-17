@@ -1,6 +1,6 @@
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { AlertTriangle, Bike, Check, ChevronRight, CreditCard, FileCheck2, Footprints, LifeBuoy, LogOut, Pencil, Settings, ShieldCheck, User } from 'lucide-react-native';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AnimatedPressable } from '@/src/shared/components/AnimatedPressable';
@@ -13,8 +13,8 @@ import { useNavClearance } from '@/src/shared/components/AppNav';
 import { StarRating } from '@/src/shared/components/StarRating';
 import { useResolvedTheme } from '@/src/shared/hooks/useResolvedTheme';
 import { useToast } from '@/src/shared/toast/ToastProvider';
+import { fetchMyRating, type MyRating } from '@/src/services/rating';
 import { selectVerificationSummary, useDocumentsStore } from '@/src/stores/documentsStore';
-import { selectPartnerRating, useJobsStore } from '@/src/stores/jobsStore';
 import { usePartnerStore } from '@/src/stores/partnerStore';
 import { colors } from '@/src/theme';
 import type { PartnerMode } from '@/src/types/job';
@@ -32,13 +32,21 @@ export default function ProfileScreen() {
   const partner = usePartnerStore();
   const [editPlateVisible, setEditPlateVisible] = useState(false);
   const { show: showToast } = useToast();
-  const jobs = useJobsStore((s) => s.jobs);
-  // selectPartnerRating returns a fresh object every call — computing it
-  // *inside* the zustand selector (as this used to) hands
-  // useSyncExternalStore a non-stable snapshot and trips React's
-  // infinite-loop guard. Pulling the raw array out of the store first and
-  // memoizing the derived value keeps the store selector itself stable.
-  const { average, count } = useMemo(() => selectPartnerRating(jobs), [jobs]);
+  const [rating, setRating] = useState<MyRating | null>(null);
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      fetchMyRating()
+        .then((next) => {
+          if (active) setRating(next);
+        })
+        // Not worth an error on this screen: keep what was shown.
+        .catch(() => undefined);
+      return () => {
+        active = false;
+      };
+    }, []),
+  );
   const documents = useDocumentsStore((s) => s.documents);
   const loadDocuments = useDocumentsStore((s) => s.load);
   const verification = selectVerificationSummary(documents);
@@ -85,11 +93,15 @@ export default function ProfileScreen() {
           />
         </View>
         <Text className="text-h1 font-bold" style={{ color: theme.text }}>{partner.name}</Text>
-        {count > 0 && (
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-            <StarRating rating={average} size={16} />
+        {rating && (
+          <View
+            accessible
+            accessibilityLabel={`Rated ${rating.average.toFixed(1)} out of 5 from ${rating.count} ratings`}
+            style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}
+          >
+            <StarRating rating={rating.average} size={16} />
             <Text className="text-caption font-medium" style={{ color: theme.textSecondary }}>
-              {`${average.toFixed(1)} \u00b7 ${count} deliver${count === 1 ? 'y' : 'ies'}`}
+              {`${rating.average.toFixed(1)} \u00b7 ${rating.count} ratings`}
             </Text>
           </View>
         )}

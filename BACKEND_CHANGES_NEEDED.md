@@ -6,8 +6,7 @@ Everything the partner app asked the backend for, in one place. First written 24
 
 ## Start here: where each item stands
 
-**Still open (3)**
-- [ ] **R4, customer ratings of riders.** Not built; waiting on a business decision. The rest of R4 is done: see R4 below.
+**Still open (2)**
 - [ ] **15** Staging environment and always-on hosting. Not code; nothing has been set up.
 - [ ] **17** Publish the privacy policy and terms. The backend can serve legal pages an admin writes (`/legal/:slug/page`) and sends their links in `GET /app/config` (`PRIVACY_URL`, `TERMS_URL`), but the pages still have to be written and the links set on the host.
 
@@ -40,7 +39,7 @@ Everything the partner app asked the backend for, in one place. First written 24
   - [x] Restaurant amount and pay-back (7 Dec 2026). Sending `PAY_VENDOR` records the food total (order total minus delivery fee) as `vendorPaidAmount`. It is paid back into the rider's balance on delivery, or after an admin's check if the delivery failed.
   - [x] Cash-out (item 8).
   - [x] ~~Pickup / drop-off coordinates~~ Dropped: live location was removed in Nov 2026 and partner routes no longer carry coordinates.
-  - [ ] Customer ratings of riders (listed under "Still open").
+  - [x] Customer ratings of riders (16 Dec 2026). `GET /logistics/me/rating` gives `{ average, count }`, both `null` until there are 5 ratings. Single ratings and comments are never sent to the app; only admins see them.
 
 **Platform and quality (P3)**
 - [x] **13** One error format with a stable `code`, plus `X-Request-Id`.

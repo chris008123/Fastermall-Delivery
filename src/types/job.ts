@@ -73,9 +73,6 @@ export interface Job {
   createdAt: string;
   /** Set once the job reaches COMPLETED. */
   completedAt?: string;
-  /** Set once the job reaches COMPLETED — a mock rating from the customer,
-   * since there's no backend yet to actually collect one. */
-  rating?: number;
   /** Set once the job reaches FAILED. */
   failureReason?: FailureReason;
   failedAt?: string;

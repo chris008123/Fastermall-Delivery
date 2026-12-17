@@ -8,7 +8,6 @@ import { Badge } from '@/src/shared/components/Badge';
 import { JobListSkeleton } from '@/src/shared/components/Skeleton';
 import { GlassView } from '@/src/shared/components/GlassView';
 import { useNavClearance } from '@/src/shared/components/AppNav';
-import { StarRating } from '@/src/shared/components/StarRating';
 import { useResolvedTheme } from '@/src/shared/hooks/useResolvedTheme';
 import { useToast } from '@/src/shared/toast/ToastProvider';
 import { haptics } from '@/src/shared/utils/haptics';
@@ -442,7 +441,6 @@ function HistoryCard({ job }: { job: Job }) {
               {'  \u00b7  '}
               {job.customerName}
             </Text>
-            {job.rating != null && <StarRating rating={job.rating} size={13} />}
           </View>
         </View>
       </View>
