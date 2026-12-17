@@ -76,6 +76,17 @@ export default function NotificationSettingsScreen() {
   const prefs = useSettingsStore((s) => s.notificationPrefs);
   const setLocalPref = useSettingsStore((s) => s.setNotificationPref);
   const [permission, setPermission] = useState<PushPermission | null>(null);
+  // Whether this phone is on the server's list. Permission alone is not enough.
+  const [registered, setRegistered] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    if (permission !== 'granted') return;
+    let alive = true;
+    void registerForPush().then((ok) => alive && setRegistered(ok));
+    return () => {
+      alive = false;
+    };
+  }, [permission]);
 
   // The server decides which pushes to send, so its switches win. Read them
   // on open; the local copy keeps the screen usable offline.
@@ -113,9 +124,13 @@ export default function NotificationSettingsScreen() {
       Linking.openSettings().catch(() => {});
       return;
     }
-    const p = await requestPushPermission();
-    setPermission(p);
-    if (p === 'granted') void registerForPush();
+    // Once granted, the effect above registers this phone.
+    setPermission(await requestPushPermission());
+  };
+
+  const retryRegister = async () => {
+    setRegistered(null);
+    setRegistered(await registerForPush());
   };
   // Same saved choice as the "Unread only" pill on the Notifications tab.
   const unreadOnly = useNotificationFilterStore((s) => s.unreadOnly);
@@ -187,6 +202,14 @@ export default function NotificationSettingsScreen() {
             onPress={() => void allowPush()}
             fullWidth
           />
+        </GlassView>
+      ) : registered === false ? (
+        <GlassView radius="card" style={{ padding: 16, gap: 10 }}>
+          <Text className="text-body-lg font-semibold" style={{ color: theme.text }}>This phone isn’t set up for alerts yet</Text>
+          <Text className="text-body" style={{ color: theme.textSecondary }}>
+            Check your internet connection and try again. Until it works, look for new jobs in the Jobs tab.
+          </Text>
+          <Button title="Try again" onPress={() => void retryRegister()} fullWidth />
         </GlassView>
       ) : null}
 

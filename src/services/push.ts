@@ -1,6 +1,7 @@
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 import { apiFetch } from '@/src/services/api';
+import { reportError } from '@/src/services/monitoring';
 import { notificationRoute } from '@/src/utils/notificationRoute';
 
 // Push notifications for delivery partners: Android channels, foreground
@@ -105,8 +106,10 @@ export async function registerForPush(): Promise<boolean> {
     await apiFetch(DEVICES_PATH, { method: 'POST', body: JSON.stringify({ token, platform: Platform.OS }) });
     currentToken = token;
     return true;
-  } catch {
-    // Retried on the next launch or sign-in.
+  } catch (error) {
+    // Retried on the next launch or sign-in. Reported because a build without
+    // Firebase fails here on every phone, and nobody could tell.
+    reportError(error, { where: 'registerForPush' });
     return false;
   }
 }

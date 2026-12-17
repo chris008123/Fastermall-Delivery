@@ -41,7 +41,7 @@ Checked against the code on 8 Dec 2026. Almost everything talks to the backend n
 | Wallet, ledger, cash-out, payout number | Real. An admin sends the money by hand, so a cash-out shows as pending until then |
 | Documents | Real (upload and verification status) |
 | Notifications | Real: list, read and unread, mark all read, delete, unread count |
-| Push notifications | Real. The phone registers with `POST /notifications/devices`. Needs a build that includes `expo-notifications`, not Expo Go |
+| Push notifications | Real. The phone registers with `POST /notifications/devices`. Needs a build that includes `expo-notifications`, not Expo Go. Android also needs `google-services.json` (Firebase project `fastermall-8ebf7`) in the app and that project's FCM V1 key in the app's Expo credentials. If a phone can't register, Settings > Notifications says so |
 | Notification switches | Real (`/logistics/me/preferences`). The server acts on new jobs, job updates, payments and sound. Vibration stays on the phone |
 | Support chat | Real (`/support/tickets`). The help topics and their answers are text built into the app (`src/data/mockSupport.ts`) |
 | "Call support" number | Real: the number an admin sets (`GET /settings`). Until one is set the buttons open the Support screen |
